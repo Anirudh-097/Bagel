@@ -346,24 +346,24 @@ the app remains usable at a typical terminal size.
 
 **Outcome:** Users can create and manage income and expense records.
 
--   [ ] Implement transaction creation in the service layer.\
+-   [x] Implement transaction creation in the service layer.\
     Commit: `feat(transactions): add transaction creation service`
--   [ ] Validate positive paise amounts, dates, type and required
+-   [x] Validate positive paise amounts, dates, type and required
     category.\
     Commit: `feat(transactions): validate transaction input`
--   [ ] Implement transaction listing with date ordering.\
+-   [x] Implement transaction listing with date ordering.\
     Commit: `feat(transactions): list transactions`
--   [ ] Implement transaction editing.\
+-   [x] Implement transaction editing.\
     Commit: `feat(transactions): edit existing transactions`
--   [ ] Implement transaction deletion with confirmation in the UI.\
+-   [x] Implement transaction deletion with confirmation in the UI.\
     Commit: `feat(transactions): delete transactions safely`
--   [ ] Add a Textual form for recording income and expenses.\
+-   [x] Add a Textual form for recording income and expenses.\
     Commit: `feat(ui): add transaction entry form`
--   [ ] Add a DataTable for transaction history.\
+-   [x] Add a DataTable for transaction history.\
     Commit: `feat(ui): display transaction history`
--   [ ] Add date, type and category filters.\
+-   [x] Add date, type and category filters.\
     Commit: `feat(transactions): add transaction filters`
--   [ ] Add transaction service and validation tests.\
+-   [x] Add transaction service and validation tests.\
     Commit: `test(transactions): cover transaction workflows`
 
 **Done when:** A user can add, view, edit, filter and delete

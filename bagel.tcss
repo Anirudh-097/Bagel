@@ -78,3 +78,129 @@ Footer {
     margin-top: 1;
     color: $foreground;
 }
+
+ConfirmScreen,
+TransactionFormScreen {
+    align: center middle;
+    background: $background 60%;
+}
+
+.dialog {
+    width: 60;
+    max-width: 90%;
+    height: auto;
+    border: round $primary;
+    background: $panel;
+    padding: 1 2;
+}
+
+.dialog-title {
+    color: $accent;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.dialog-message {
+    margin-bottom: 1;
+}
+
+.dialog-buttons {
+    height: auto;
+    align: right middle;
+}
+
+.dialog-buttons Button {
+    margin-left: 1;
+}
+
+.dialog-error {
+    color: $error;
+    margin-top: 1;
+}
+
+.form-dialog {
+    width: 72;
+    max-width: 95%;
+}
+
+.form-row {
+    height: 1;
+}
+
+.field-label {
+    width: 12;
+    height: 1;
+    color: $foreground;
+}
+
+.form-row Input,
+.form-row Select {
+    width: 1fr;
+}
+
+.form-dialog .dialog-buttons {
+    margin-top: 1;
+}
+
+.hidden {
+    display: none;
+}
+
+.transactions-panel {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#transactions-toolbar {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.screen-heading {
+    width: 1fr;
+    height: 1;
+    color: $accent;
+    text-style: bold;
+}
+
+#transactions-toolbar Button {
+    margin-left: 1;
+}
+
+#transactions-filters {
+    height: 2;
+    margin-bottom: 1;
+}
+
+#filter-controls {
+    height: 1;
+}
+
+#filter-controls Select,
+#filter-controls Input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+#filter-actions {
+    height: 1;
+}
+
+#filter-actions Button {
+    margin-right: 1;
+}
+
+#filter-error {
+    width: 1fr;
+    height: 1;
+    color: $error;
+}
+
+#transactions-table {
+    height: 1fr;
+}
+
+.empty-state {
+    color: #94a3b8;
+    margin-bottom: 1;
+}

@@ -2,7 +2,7 @@
 
 import asyncio
 
-from textual.widgets import Footer, Header
+from textual.widgets import DataTable, Footer, Header
 
 from main import BagelApp
 from screens.budgets import BudgetsScreen
@@ -15,7 +15,7 @@ from widgets.placeholder_panel import PlaceholderPanel
 
 def test_app_starts_on_dashboard() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             assert app.title == "Bagel"
@@ -35,7 +35,7 @@ def test_app_starts_on_dashboard() -> None:
 
 def test_navigation_buttons_switch_primary_screens() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             for screen_id, screen_type in (
@@ -47,14 +47,17 @@ def test_navigation_buttons_switch_primary_screens() -> None:
                 await pilot.click(f"#nav-{screen_id}")
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
-                assert app.screen.query_one(PlaceholderPanel) is not None
+                if screen_id == "transactions":
+                    assert app.screen.query_one(DataTable) is not None
+                else:
+                    assert app.screen.query_one(PlaceholderPanel) is not None
 
     asyncio.run(run_app())
 
 
 def test_keyboard_navigation_switches_primary_screens() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             for key, screen_type in (
@@ -66,14 +69,17 @@ def test_keyboard_navigation_switches_primary_screens() -> None:
                 await pilot.press(key)
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
-                assert app.screen.query_one(PlaceholderPanel) is not None
+                if screen_type is TransactionsScreen:
+                    assert app.screen.query_one(DataTable) is not None
+                else:
+                    assert app.screen.query_one(PlaceholderPanel) is not None
 
     asyncio.run(run_app())
 
 
 def test_help_view_lists_shortcuts_and_closes() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             await pilot.press("?")
@@ -86,6 +92,9 @@ def test_help_view_lists_shortcuts_and_closes() -> None:
                 "Transactions",
                 "Budgets",
                 "Categories",
+                "Add transaction",
+                "Edit selected transaction",
+                "Delete selected transaction",
                 "Open or close this help view",
                 "Quit Bagel",
             ):
