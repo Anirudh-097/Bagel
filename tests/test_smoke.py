@@ -19,6 +19,7 @@ def test_app_starts_on_dashboard() -> None:
             await pilot.pause()
             assert app.title == "Bagel"
             assert app.sub_title == "Local-first expense tracker"
+            assert app.theme == "bagel-dark"
             assert app.screen.query_one(Header) is not None
             assert app.screen.query_one(Footer) is not None
             assert isinstance(app.screen, DashboardScreen)

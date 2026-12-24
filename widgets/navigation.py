@@ -33,7 +33,11 @@ class NavigationBar(Horizontal):
 
     def compose(self) -> ComposeResult:
         for item in NAV_ITEMS:
-            classes = "nav-button active" if item.screen_id == self._active else "nav-button"
+            classes = (
+                "nav-button nav-button-active"
+                if item.screen_id == self._active
+                else "nav-button"
+            )
             yield Button(
                 f"{item.shortcut} {item.label}",
                 id=f"nav-{item.screen_id}",

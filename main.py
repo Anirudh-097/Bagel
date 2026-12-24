@@ -2,11 +2,27 @@
 
 from textual.app import App
 from textual.binding import Binding
+from textual.theme import Theme
 
 from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.transactions import TransactionsScreen
+
+BAGEL_DARK_THEME = Theme(
+    name="bagel-dark",
+    primary="#3b82f6",
+    secondary="#60a5fa",
+    warning="#f59e0b",
+    error="#ef4444",
+    success="#22c55e",
+    accent="#38bdf8",
+    foreground="#e2e8f0",
+    background="#0f172a",
+    surface="#1e293b",
+    panel="#172033",
+    dark=True,
+)
 
 
 class BagelApp(App[None]):
@@ -36,6 +52,11 @@ class BagelApp(App[None]):
         "budgets": BudgetsScreen,
         "categories": CategoriesScreen,
     }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.register_theme(BAGEL_DARK_THEME)
+        self.theme = BAGEL_DARK_THEME.name
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")

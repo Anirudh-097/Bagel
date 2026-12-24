@@ -332,7 +332,7 @@ language.
     Commit: `feat(ui): add placeholder screens`
 -   [x] Define keyboard bindings for navigation, help and quit.\
     Commit: `feat(ui): add keyboard navigation bindings`
--   [ ] Add the initial dark theme and reusable CSS styles.\
+-   [x] Add the initial dark theme and reusable CSS styles.\
     Commit: `style(ui): define initial dark terminal theme`
 -   [ ] Add a help view listing supported shortcuts.\
     Commit: `feat(ui): add keyboard shortcut help`
