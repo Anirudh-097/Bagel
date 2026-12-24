@@ -267,9 +267,9 @@ for each task.
 **Outcome:** A clean Python project that can be installed, run and
 tested.
 
--   [ ] Create the repository and initial directory structure.\
+-   [x] Create the repository and initial directory structure.\
     Commit: `chore(setup): initialise project structure`
--   [ ] Create and document the virtual environment setup.\
+-   [x] Create and document the virtual environment setup.\
     Commit: `docs(setup): document virtual environment setup`
 -   [ ] Add `requirements.txt` or project dependencies in
     `pyproject.toml`.\
