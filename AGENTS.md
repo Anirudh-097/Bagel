@@ -274,7 +274,7 @@ tested.
 -   [x] Add `requirements.txt` or project dependencies in
     `pyproject.toml`.\
     Commit: `chore(deps): add Textual Rich and pytest`
--   [ ] Add a minimal application entry point that starts successfully.\
+-   [x] Add a minimal application entry point that starts successfully.\
     Commit: `feat(app): add minimal application entry point`
 -   [ ] Add `.gitignore` for virtual environments, caches, local
     databases and secrets.\
