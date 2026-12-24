@@ -9,8 +9,10 @@ from database.seed import seed_defaults
 from main import BagelApp
 from screens.confirm import ConfirmScreen
 from screens.transaction_form import TransactionFormScreen
+from screens.transactions import TransactionsScreen
+from services.money import format_paise
 from services.transaction_service import TransactionNotFoundError, TransactionService
-from textual.widgets import Input, Select, Static
+from textual.widgets import DataTable, Input, Select, Static
 
 
 @pytest.fixture
@@ -652,5 +654,216 @@ def test_transaction_form_cancel_returns_none_and_writes_nothing() -> None:
             await pilot.pause()
             assert results == [None]
             assert app.transaction_service.list_transactions() == []
+
+    asyncio.run(run_app())
+
+
+def test_transactions_screen_shows_history_newest_first() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            account = service.list_accounts()[0]
+            category = service.list_categories()[0]
+            service.create_transaction(
+                account_id=account.id or 0,
+                type="expense",
+                amount_paise=15050,
+                occurred_on="2026-12-01",
+                category_id=category.id,
+                note="Older",
+            )
+            service.create_transaction(
+                account_id=account.id or 0,
+                type="income",
+                amount_paise=500000,
+                occurred_on="2026-12-24",
+                note="Newer",
+            )
+
+            await pilot.press("2")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 2
+
+            newest = table.get_row_at(0)
+            assert newest[0] == "2026-12-24"
+            assert newest[1] == "Income"
+            assert newest[2] == "—"
+            assert newest[3] == f"+{format_paise(500000)}"
+            assert newest[4] == "Newer"
+
+            older = table.get_row_at(1)
+            assert older[0] == "2026-12-01"
+            assert older[1] == "Expense"
+            assert older[2] == category.name
+            assert older[3] == f"-{format_paise(15050)}"
+            assert older[4] == "Older"
+
+            empty_state = app.screen.query_one("#transactions-empty", Static)
+            assert empty_state.has_class("hidden")
+
+    asyncio.run(run_app())
+
+
+def test_transactions_screen_adds_transaction_with_keyboard() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            category = service.list_categories()[0]
+
+            await pilot.press("2")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            empty_state = app.screen.query_one("#transactions-empty", Static)
+            assert not empty_state.has_class("hidden")
+
+            await pilot.press("A")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionFormScreen)
+            form = app.screen
+            form.query_one("#tx-amount", Input).value = "75.25"
+            form.query_one("#tx-date", Input).value = "2026-12-24"
+            form.query_one("#tx-category", Select).value = str(category.id)
+            form.query_one("#tx-note", Input).value = "Coffee beans"
+            await pilot.pause()
+            await pilot.click("#tx-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+
+            assert isinstance(app.screen, TransactionsScreen)
+            stored = service.list_transactions()
+            assert len(stored) == 1
+            assert stored[0].amount_paise == 7525
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 1
+            assert table.get_row_at(0)[3] == f"-{format_paise(7525)}"
+            assert table.get_row_at(0)[4] == "Coffee beans"
+            empty_state = app.screen.query_one("#transactions-empty", Static)
+            assert empty_state.has_class("hidden")
+
+    asyncio.run(run_app())
+
+
+def test_transactions_screen_edits_selected_transaction_with_keyboard() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            account = service.list_accounts()[0]
+            categories = service.list_categories()
+            groceries = categories[0]
+            shopping = categories[-1]
+            existing = service.create_transaction(
+                account_id=account.id or 0,
+                type="expense",
+                amount_paise=15050,
+                occurred_on="2026-12-24",
+                category_id=groceries.id,
+                note="Original",
+            )
+
+            await pilot.press("2")
+            await pilot.pause()
+            await pilot.press("E")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionFormScreen)
+            form = app.screen
+            assert form.query_one("#tx-amount", Input).value == "150.50"
+
+            form.query_one("#tx-amount", Input).value = "99.99"
+            form.query_one("#tx-category", Select).value = str(shopping.id)
+            form.query_one("#tx-note", Input).value = "Edited"
+            await pilot.pause()
+            await pilot.click("#tx-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+
+            assert isinstance(app.screen, TransactionsScreen)
+            updated = service.get_transaction(existing.id or 0)
+            assert updated.amount_paise == 9999
+            assert updated.category_id == shopping.id
+            assert updated.note == "Edited"
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 1
+            assert table.get_row_at(0)[2] == shopping.name
+            assert table.get_row_at(0)[3] == f"-{format_paise(9999)}"
+            assert table.get_row_at(0)[4] == "Edited"
+
+    asyncio.run(run_app())
+
+
+def test_transactions_screen_delete_requires_confirmation() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            account = service.list_accounts()[0]
+            category = service.list_categories()[0]
+            existing = service.create_transaction(
+                account_id=account.id or 0,
+                type="expense",
+                amount_paise=2500,
+                occurred_on="2026-12-24",
+                category_id=category.id,
+                note="Delete me",
+            )
+
+            await pilot.press("2")
+            await pilot.pause()
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            assert service.get_transaction(existing.id or 0) == existing
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 1
+
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.press("y")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            assert service.list_transactions() == []
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 0
+            empty_state = app.screen.query_one("#transactions-empty", Static)
+            assert not empty_state.has_class("hidden")
+
+    asyncio.run(run_app())
+
+
+def test_transactions_screen_buttons_open_form_and_delete_dialog() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("2")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, TransactionsScreen)
+
+            await pilot.click("#tx-add")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionFormScreen)
+            form = app.screen
+            await pilot.click("#tx-cancel")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert app.screen is screen
+
+            await pilot.click("#tx-delete")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
 
     asyncio.run(run_app())

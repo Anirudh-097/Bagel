@@ -359,7 +359,7 @@ the app remains usable at a typical terminal size.
     Commit: `feat(transactions): delete transactions safely`
 -   [x] Add a Textual form for recording income and expenses.\
     Commit: `feat(ui): add transaction entry form`
--   [ ] Add a DataTable for transaction history.\
+-   [x] Add a DataTable for transaction history.\
     Commit: `feat(ui): display transaction history`
 -   [ ] Add date, type and category filters.\
     Commit: `feat(transactions): add transaction filters`

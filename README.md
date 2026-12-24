@@ -71,6 +71,16 @@ python main.py
 
 This launches the Bagel terminal interface.
 
+Bagel creates and seeds its local database automatically on first launch.
+
+## Using transactions
+
+1. Press `2` or select **Transactions** in the navigation bar.
+2. Press `A` (or choose **+ Add**) to record an expense or income. Amounts
+   are entered in rupees, such as `150.50`, and stored as integer paise.
+3. Select a row and press `E` to edit it, or press `D` to delete it after
+   confirming the prompt.
+
 ## Keyboard shortcuts
 
 | Key | Action |
@@ -79,8 +89,11 @@ This launches the Bagel terminal interface.
 | `2` | Open Transactions |
 | `3` | Open Budgets |
 | `4` | Open Categories |
+| `A` | Add transaction on the Transactions screen |
+| `E` | Edit the selected transaction |
+| `D` | Delete the selected transaction after confirmation |
 | `?` | Open or close the help view |
-| `Esc` | Close the help view |
+| `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |
 
 ## Running tests

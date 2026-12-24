@@ -141,3 +141,37 @@ TransactionFormScreen {
 .form-dialog .dialog-buttons {
     margin-top: 1;
 }
+
+.hidden {
+    display: none;
+}
+
+.transactions-panel {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#transactions-toolbar {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.screen-heading {
+    width: 1fr;
+    height: 1;
+    color: $accent;
+    text-style: bold;
+}
+
+#transactions-toolbar Button {
+    margin-left: 1;
+}
+
+#transactions-table {
+    height: 1fr;
+}
+
+.empty-state {
+    color: #94a3b8;
+    margin-bottom: 1;
+}
