@@ -86,3 +86,117 @@ def test_create_income_without_category(
     ).fetchone()
     assert row["type"] == "income"
     assert row["amount_paise"] == 500000
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"amount_paise": 0},
+        {"amount_paise": -100},
+        {"amount_paise": 12.5},
+        {"amount_paise": True},
+        {"type": "refund"},
+        {"type": "EXPENSE"},
+        {"occurred_on": "2024-02-30"},
+        {"occurred_on": "24-12-2026"},
+        {"occurred_on": "not-a-date"},
+        {"category_id": None},
+        {"nature_override": "optional"},
+        {"account_id": 0},
+        {"category_id": 0},
+    ],
+)
+def test_create_transaction_rejects_invalid_input(
+    seeded_connection: sqlite3.Connection,
+    overrides: dict[str, object],
+) -> None:
+    service = TransactionService(seeded_connection)
+    kwargs: dict[str, object] = {
+        "account_id": account_id(seeded_connection),
+        "type": "expense",
+        "amount_paise": 2500,
+        "occurred_on": "2026-12-24",
+        "category_id": category_id(seeded_connection),
+    }
+    kwargs.update(overrides)
+
+    with pytest.raises(ValueError):
+        service.create_transaction(**kwargs)
+
+    count = seeded_connection.execute(
+        "SELECT COUNT(*) FROM transactions"
+    ).fetchone()[0]
+    assert count == 0
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"account_id": 999}, "Account does not exist."),
+        ({"category_id": 999}, "Category does not exist."),
+        (
+            {
+                "type": "transfer",
+                "category_id": None,
+                "transfer_account_id": 999,
+            },
+            "Destination account does not exist.",
+        ),
+    ],
+)
+def test_create_transaction_rejects_missing_references(
+    seeded_connection: sqlite3.Connection,
+    overrides: dict[str, object],
+    message: str,
+) -> None:
+    service = TransactionService(seeded_connection)
+    kwargs: dict[str, object] = {
+        "account_id": account_id(seeded_connection),
+        "type": "expense",
+        "amount_paise": 2500,
+        "occurred_on": "2026-12-24",
+        "category_id": category_id(seeded_connection),
+    }
+    kwargs.update(overrides)
+
+    with pytest.raises(ValueError, match=message):
+        service.create_transaction(**kwargs)
+
+    count = seeded_connection.execute(
+        "SELECT COUNT(*) FROM transactions"
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_transfer_validation_rules(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+
+    with pytest.raises(ValueError, match="destination account"):
+        service.create_transaction(
+            account_id=cash_id,
+            type="transfer",
+            amount_paise=5000,
+            occurred_on="2026-12-24",
+        )
+
+    with pytest.raises(ValueError, match="must differ"):
+        service.create_transaction(
+            account_id=cash_id,
+            type="transfer",
+            amount_paise=5000,
+            occurred_on="2026-12-24",
+            transfer_account_id=cash_id,
+        )
+
+    with pytest.raises(ValueError, match="cannot have a category"):
+        service.create_transaction(
+            account_id=cash_id,
+            type="transfer",
+            amount_paise=5000,
+            occurred_on="2026-12-24",
+            category_id=category_id(seeded_connection),
+            transfer_account_id=cash_id + 1,
+        )

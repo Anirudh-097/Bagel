@@ -348,7 +348,7 @@ the app remains usable at a typical terminal size.
 
 -   [x] Implement transaction creation in the service layer.\
     Commit: `feat(transactions): add transaction creation service`
--   [ ] Validate positive paise amounts, dates, type and required
+-   [x] Validate positive paise amounts, dates, type and required
     category.\
     Commit: `feat(transactions): validate transaction input`
 -   [ ] Implement transaction listing with date ordering.\
