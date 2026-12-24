@@ -388,7 +388,7 @@ categories.
     Commit: `feat(ui): display category tree`
 -   [x] Populate a useful starter category set.\
     Commit: `feat(categories): add default category catalogue`
--   [ ] Test hierarchy validation and category deletion behaviour.\
+-   [x] Test hierarchy validation and category deletion behaviour.\
     Commit: `test(categories): cover hierarchy and validation`
 
 **Done when:** Users can manage a category tree and transactions can

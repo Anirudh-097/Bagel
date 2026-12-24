@@ -1,6 +1,7 @@
 """Tests for category services and hierarchy behaviour."""
 
 import asyncio
+from pathlib import Path
 import sqlite3
 
 import pytest
@@ -15,6 +16,7 @@ from services.category_service import (
     CategoryNotFoundError,
     CategoryService,
 )
+from services.transaction_service import TransactionService
 
 
 def test_create_category_persists_top_level_category(
@@ -651,3 +653,233 @@ def test_categories_screen_adds_edits_and_deletes_category() -> None:
             )
 
     asyncio.run(run_app())
+
+
+def test_update_category_rejects_archived_parent(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    groceries = service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    connection.execute(
+        "UPDATE categories SET is_archived = 1 WHERE id = ?",
+        (food.id,),
+    )
+    connection.commit()
+
+    with pytest.raises(ValueError, match="archived"):
+        service.update_category(
+            groceries.id or 0,
+            name="Groceries",
+            nature="need",
+            parent_id=food.id,
+        )
+
+    assert service.get_category(groceries.id or 0).parent_id == food.id
+
+
+def test_category_tree_shows_children_of_archived_parent_as_roots(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    groceries = service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    connection.execute(
+        "UPDATE categories SET is_archived = 1 WHERE id = ?",
+        (food.id,),
+    )
+    connection.commit()
+
+    assert service.list_category_tree() == [(groceries, 0)]
+
+
+def test_category_changes_preserve_transaction_references(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    connection.commit()
+    category_service = CategoryService(connection)
+    transaction_service = TransactionService(connection)
+    food = category_service.create_category(name="Food", nature="need")
+    travel = category_service.create_category(name="Travel", nature="want")
+    groceries = category_service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    transaction = transaction_service.create_transaction(
+        account_id=int(account_id),
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=groceries.id,
+        note="Weekly shop",
+    )
+
+    updated = category_service.update_category(
+        groceries.id or 0,
+        name="Weekly Shop",
+        nature="want",
+        parent_id=travel.id,
+    )
+
+    assert updated.parent_id == travel.id
+    stored = transaction_service.get_transaction(transaction.id or 0)
+    assert stored.category_id == groceries.id
+    assert [
+        item.id
+        for item in transaction_service.list_transactions(
+            category_id=groceries.id
+        )
+    ] == [transaction.id]
+    assert any(
+        category.name == "Weekly Shop"
+        for category in transaction_service.list_categories()
+    )
+    with pytest.raises(ValueError, match="transactions"):
+        category_service.delete_category(groceries.id or 0)
+
+
+def test_category_changes_persist_across_app_restarts(tmp_path: Path) -> None:
+    db_path = tmp_path / "bagel-categories.db"
+
+    def find_row(table: DataTable, label: str) -> int:
+        for index in range(table.row_count):
+            if str(table.get_row_at(index)[0]) == label:
+                return index
+        raise AssertionError(f"Row not found: {label}")
+
+    async def first_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("4")
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            table = app.screen.query_one("#categories-table", DataTable)
+
+            await pilot.press("A")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, CategoryFormScreen)
+            form.query_one("#cat-name", Input).value = "Trips"
+            form.query_one("#cat-nature", Select).value = "want"
+            await pilot.pause()
+            await pilot.click("#cat-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            trips = next(
+                category
+                for category in app.category_service.list_categories()
+                if category.name == "Trips"
+            )
+            assert trips.id is not None
+
+            await pilot.press("A")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, CategoryFormScreen)
+            form.query_one("#cat-name", Input).value = "Flights"
+            form.query_one("#cat-nature", Select).value = "need"
+            form.query_one("#cat-parent", Select).value = str(trips.id)
+            await pilot.pause()
+            await pilot.click("#cat-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            assert "└─ Flights" in [
+                str(table.get_row_at(index)[0])
+                for index in range(table.row_count)
+            ]
+
+            table.focus()
+            table.move_cursor(row=find_row(table, "Trips"))
+            await pilot.pause()
+            await pilot.press("E")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, CategoryFormScreen)
+            form.query_one("#cat-name", Input).value = "Trips & Travel"
+            form.query_one("#cat-nature", Select).value = "must"
+            await pilot.pause()
+            await pilot.click("#cat-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            assert find_row(table, "Trips & Travel") >= 0
+
+    async def second_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("4")
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            table = app.screen.query_one("#categories-table", DataTable)
+            names = [
+                str(table.get_row_at(index)[0])
+                for index in range(table.row_count)
+            ]
+            assert "Trips & Travel" in names
+            assert "└─ Flights" in names
+            parent_row = find_row(table, "Trips & Travel")
+            assert table.get_row_at(parent_row)[1] == "Must"
+            assert table.get_row_at(parent_row + 1)[0] == "└─ Flights"
+            assert table.get_row_at(parent_row + 1)[1] == "Need"
+
+            table.focus()
+            table.move_cursor(row=parent_row)
+            await pilot.pause()
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, CategoriesScreen)
+            assert "Trips & Travel" in [
+                str(table.get_row_at(index)[0])
+                for index in range(table.row_count)
+            ]
+
+            table.focus()
+            table.move_cursor(row=find_row(table, "└─ Flights"))
+            await pilot.pause()
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert all(
+                str(table.get_row_at(index)[0]) != "└─ Flights"
+                for index in range(table.row_count)
+            )
+
+            table.focus()
+            table.move_cursor(row=find_row(table, "Trips & Travel"))
+            await pilot.pause()
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert all(
+                str(table.get_row_at(index)[0]) != "Trips & Travel"
+                for index in range(table.row_count)
+            )
+
+    asyncio.run(first_session())
+    asyncio.run(second_session())
