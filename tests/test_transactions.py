@@ -1,10 +1,13 @@
 """Tests for transaction service and repository behaviour."""
 
+import asyncio
 import sqlite3
 
 import pytest
 
 from database.seed import seed_defaults
+from main import BagelApp
+from screens.confirm import ConfirmScreen
 from services.transaction_service import TransactionNotFoundError, TransactionService
 
 
@@ -383,3 +386,75 @@ def test_update_transaction_rejects_invalid_changes_without_altering_row(
             occurred_on="2026-12-24",
             category_id=groceries_id,
         )
+
+
+def test_delete_transaction_removes_row(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    created = service.create_transaction(
+        account_id=account_id(seeded_connection),
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=category_id(seeded_connection),
+    )
+    assert created.id is not None
+
+    service.delete_transaction(created.id)
+
+    assert service.list_transactions() == []
+    with pytest.raises(TransactionNotFoundError):
+        service.get_transaction(created.id)
+    with pytest.raises(TransactionNotFoundError):
+        service.delete_transaction(created.id)
+
+    for invalid_id in (0, -1, True):
+        with pytest.raises(ValueError):
+            service.delete_transaction(invalid_id)  # type: ignore[arg-type]
+
+
+def test_confirm_dialog_returns_choice() -> None:
+    async def run_app() -> None:
+        app = BagelApp()
+        results: list[bool | None] = []
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            app.push_screen(
+                ConfirmScreen("Delete transaction", "This cannot be undone."),
+                callback=results.append,
+            )
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.press("y")
+            await pilot.pause()
+            assert results == [True]
+
+            app.push_screen(
+                ConfirmScreen("Delete transaction", "This cannot be undone."),
+                callback=results.append,
+            )
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert results == [True, False]
+
+            app.push_screen(
+                ConfirmScreen("Delete transaction", "This cannot be undone."),
+                callback=results.append,
+            )
+            await pilot.pause()
+            await pilot.click("#confirm-accept")
+            await pilot.pause()
+            assert results == [True, False, True]
+
+            app.push_screen(
+                ConfirmScreen("Delete transaction", "This cannot be undone."),
+                callback=results.append,
+            )
+            await pilot.pause()
+            await pilot.press("n")
+            await pilot.pause()
+            assert results == [True, False, True, False]
+
+    asyncio.run(run_app())

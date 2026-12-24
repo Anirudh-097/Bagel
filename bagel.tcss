@@ -78,3 +78,41 @@ Footer {
     margin-top: 1;
     color: $foreground;
 }
+
+ConfirmScreen {
+    align: center middle;
+    background: $background 60%;
+}
+
+.dialog {
+    width: 60;
+    max-width: 90%;
+    height: auto;
+    border: round $primary;
+    background: $panel;
+    padding: 1 2;
+}
+
+.dialog-title {
+    color: $accent;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.dialog-message {
+    margin-bottom: 1;
+}
+
+.dialog-buttons {
+    height: auto;
+    align: right middle;
+}
+
+.dialog-buttons Button {
+    margin-left: 1;
+}
+
+.dialog-error {
+    color: $error;
+    margin-top: 1;
+}

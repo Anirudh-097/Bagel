@@ -6,6 +6,7 @@ import sqlite3
 from database.account_repository import account_exists
 from database.category_repository import category_exists
 from database.transaction_repository import (
+    delete_transaction as delete_transaction_record,
     fetch_transaction,
     fetch_transactions,
     insert_transaction,
@@ -104,6 +105,15 @@ class TransactionService:
                     f"Transaction {transaction_id} does not exist."
                 )
         return transaction
+
+    def delete_transaction(self, transaction_id: int) -> None:
+        """Delete an existing transaction or raise when the identifier is missing."""
+        self._validate_transaction_id(transaction_id)
+        with self._connection:
+            if not delete_transaction_record(self._connection, transaction_id):
+                raise TransactionNotFoundError(
+                    f"Transaction {transaction_id} does not exist."
+                )
 
     @staticmethod
     def _validate_transaction_id(transaction_id: int) -> None:

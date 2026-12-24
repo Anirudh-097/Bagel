@@ -113,3 +113,15 @@ def update_transaction(
         ),
     )
     return cursor.rowcount > 0
+
+
+def delete_transaction(
+    connection: sqlite3.Connection,
+    transaction_id: int,
+) -> bool:
+    """Delete a transaction by identifier and report whether a row was removed."""
+    cursor = connection.execute(
+        "DELETE FROM transactions WHERE id = ?",
+        (transaction_id,),
+    )
+    return cursor.rowcount > 0
