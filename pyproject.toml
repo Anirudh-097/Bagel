@@ -4,4 +4,12 @@ version = "0.1.0"
 description = "A local-first terminal expense tracker."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "rich>=15.0.0",
+    "textual>=8.2.8",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

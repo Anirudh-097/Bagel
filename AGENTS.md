@@ -271,7 +271,7 @@ tested.
     Commit: `chore(setup): initialise project structure`
 -   [x] Create and document the virtual environment setup.\
     Commit: `docs(setup): document virtual environment setup`
--   [ ] Add `requirements.txt` or project dependencies in
+-   [x] Add `requirements.txt` or project dependencies in
     `pyproject.toml`.\
     Commit: `chore(deps): add Textual Rich and pytest`
 -   [ ] Add a minimal application entry point that starts successfully.\
