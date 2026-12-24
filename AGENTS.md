@@ -299,7 +299,7 @@ dependencies, launch the app and run the tests.
     Commit: `feat(db): add initial SQLite schema`
 -   [x] Implement database connection creation and configuration.\
     Commit: `feat(db): add SQLite connection helper`
--   [ ] Enable foreign-key enforcement and use parameterised SQL.\
+-   [x] Enable foreign-key enforcement and use parameterised SQL.\
     Commit: `fix(db): enforce foreign key constraints`
 -   [ ] Add schema initialisation for a fresh database.\
     Commit: `feat(db): initialise database schema`
