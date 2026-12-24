@@ -363,7 +363,7 @@ the app remains usable at a typical terminal size.
     Commit: `feat(ui): display transaction history`
 -   [x] Add date, type and category filters.\
     Commit: `feat(transactions): add transaction filters`
--   [ ] Add transaction service and validation tests.\
+-   [x] Add transaction service and validation tests.\
     Commit: `test(transactions): cover transaction workflows`
 
 **Done when:** A user can add, view, edit, filter and delete

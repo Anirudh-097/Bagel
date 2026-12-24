@@ -1,10 +1,12 @@
 """Tests for transaction service and repository behaviour."""
 
 import asyncio
+from pathlib import Path
 import sqlite3
 
 import pytest
 
+from database.db import get_connection
 from database.seed import seed_defaults
 from main import BagelApp
 from screens.confirm import ConfirmScreen
@@ -867,6 +869,141 @@ def test_transactions_screen_buttons_open_form_and_delete_dialog() -> None:
             assert isinstance(app.screen, TransactionsScreen)
 
     asyncio.run(run_app())
+
+
+def test_editing_transaction_date_updates_listing_order(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    groceries_id = category_id(seeded_connection)
+    older = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=1000,
+        occurred_on="2026-11-01",
+        category_id=groceries_id,
+        note="Older",
+    )
+    newer = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=2000,
+        occurred_on="2026-12-24",
+        category_id=groceries_id,
+        note="Newer",
+    )
+    assert older.id is not None
+
+    service.update_transaction(
+        older.id,
+        account_id=cash_id,
+        type="expense",
+        amount_paise=1000,
+        occurred_on="2026-12-31",
+        category_id=groceries_id,
+        note="Moved",
+    )
+
+    assert [transaction.id for transaction in service.list_transactions()] == [
+        older.id,
+        newer.id,
+    ]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(date_from="2026-12-01")
+    ] == [older.id, newer.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(date_to="2026-11-30")
+    ] == []
+
+
+def test_transactions_persist_across_app_restarts(tmp_path: Path) -> None:
+    db_path = tmp_path / "bagel-test.db"
+
+    async def first_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            category = next(
+                category
+                for category in service.list_categories()
+                if category.name == "Groceries"
+            )
+            await pilot.press("2")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+
+            await pilot.press("A")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+            form.query_one("#tx-amount", Input).value = "42.75"
+            form.query_one("#tx-date", Input).value = "2026-12-20"
+            form.query_one("#tx-category", Select).value = str(category.id)
+            form.query_one("#tx-note", Input).value = "Persisted"
+            await pilot.pause()
+            await pilot.click("#tx-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 1
+
+            table.focus()
+            await pilot.pause()
+            await pilot.press("E")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+            assert form.query_one("#tx-amount", Input).value == "42.75"
+            form.query_one("#tx-amount", Input).value = "50.00"
+            form.query_one("#tx-note", Input).value = "Persisted edit"
+            await pilot.pause()
+            await pilot.click("#tx-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            assert table.row_count == 1
+            assert table.get_row_at(0)[3] == f"-{format_paise(5000)}"
+            assert table.get_row_at(0)[4] == "Persisted edit"
+
+    async def second_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("2")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            table = app.screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 1
+            assert table.get_row_at(0)[0] == "2026-12-20"
+            assert table.get_row_at(0)[2] == "Groceries"
+            assert table.get_row_at(0)[3] == f"-{format_paise(5000)}"
+            assert table.get_row_at(0)[4] == "Persisted edit"
+
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionsScreen)
+            assert table.row_count == 0
+
+    asyncio.run(first_session())
+    asyncio.run(second_session())
+
+    connection = get_connection(db_path)
+    try:
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM transactions"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert remaining == 0
 
 
 def test_list_transactions_filters_by_date_type_and_category(
