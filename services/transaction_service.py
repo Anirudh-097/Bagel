@@ -5,7 +5,7 @@ import sqlite3
 
 from database.account_repository import account_exists
 from database.category_repository import category_exists
-from database.transaction_repository import insert_transaction
+from database.transaction_repository import fetch_transactions, insert_transaction
 from models import Transaction
 
 
@@ -43,6 +43,10 @@ class TransactionService:
         with self._connection:
             transaction_id = insert_transaction(self._connection, transaction)
         return replace(transaction, id=transaction_id)
+
+    def list_transactions(self) -> list[Transaction]:
+        """Return all transactions ordered by date, newest first."""
+        return fetch_transactions(self._connection)
 
     def _validate_references(self, transaction: Transaction) -> None:
         """Ensure the account and category references exist before writing."""

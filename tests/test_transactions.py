@@ -200,3 +200,49 @@ def test_transfer_validation_rules(
             category_id=category_id(seeded_connection),
             transfer_account_id=cash_id + 1,
         )
+
+
+def test_list_transactions_orders_by_date_newest_first(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    groceries_id = category_id(seeded_connection)
+
+    older = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=1000,
+        occurred_on="2026-11-30",
+        category_id=groceries_id,
+        note="Older",
+    )
+    same_day_first = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=2000,
+        occurred_on="2026-12-24",
+        category_id=groceries_id,
+        note="First on day",
+    )
+    same_day_second = service.create_transaction(
+        account_id=cash_id,
+        type="income",
+        amount_paise=3000,
+        occurred_on="2026-12-24",
+        note="Second on day",
+    )
+    middle = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=4000,
+        occurred_on="2026-12-01",
+        category_id=groceries_id,
+    )
+
+    assert [transaction.id for transaction in service.list_transactions()] == [
+        same_day_second.id,
+        same_day_first.id,
+        middle.id,
+        older.id,
+    ]

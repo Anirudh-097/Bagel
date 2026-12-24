@@ -351,7 +351,7 @@ the app remains usable at a typical terminal size.
 -   [x] Validate positive paise amounts, dates, type and required
     category.\
     Commit: `feat(transactions): validate transaction input`
--   [ ] Implement transaction listing with date ordering.\
+-   [x] Implement transaction listing with date ordering.\
     Commit: `feat(transactions): list transactions`
 -   [ ] Implement transaction editing.\
     Commit: `feat(transactions): edit existing transactions`
