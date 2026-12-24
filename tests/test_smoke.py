@@ -47,7 +47,7 @@ def test_navigation_buttons_switch_primary_screens() -> None:
                 await pilot.click(f"#nav-{screen_id}")
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
-                if screen_id == "transactions":
+                if screen_id in ("transactions", "categories"):
                     assert app.screen.query_one(DataTable) is not None
                 else:
                     assert app.screen.query_one(PlaceholderPanel) is not None
@@ -69,7 +69,7 @@ def test_keyboard_navigation_switches_primary_screens() -> None:
                 await pilot.press(key)
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
-                if screen_type is TransactionsScreen:
+                if screen_type in (TransactionsScreen, CategoriesScreen):
                     assert app.screen.query_one(DataTable) is not None
                 else:
                     assert app.screen.query_one(PlaceholderPanel) is not None
@@ -95,6 +95,7 @@ def test_help_view_lists_shortcuts_and_closes() -> None:
                 "Add transaction",
                 "Edit selected transaction",
                 "Delete selected transaction",
+                "category",
                 "Open or close this help view",
                 "Quit Bagel",
             ):

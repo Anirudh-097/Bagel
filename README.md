@@ -84,6 +84,20 @@ Bagel creates and seeds its local database automatically on first launch.
    category. Press **Apply** (or Enter in a date field) to filter and
    **Clear** to show every transaction again.
 
+## Using categories
+
+1. Press `4` or select **Categories** in the navigation bar. The screen
+   lists active categories in tree order and shows each category's
+   `must`, `need` or `want` nature.
+2. Press `A` (or choose **+ Add**) to create a category. Enter a name,
+   choose a nature and optionally pick a parent category to nest it.
+   Names are unique among categories that share the same parent.
+3. Select a category and press `E` to edit its name, nature or parent.
+   A category cannot be moved under itself or one of its descendants.
+4. Select a category and press `D` to delete it after confirming. A
+   category cannot be deleted while it has child categories or is
+   referenced by transactions or budgets.
+
 ## Keyboard shortcuts
 
 | Key | Action |
@@ -92,9 +106,9 @@ Bagel creates and seeds its local database automatically on first launch.
 | `2` | Open Transactions |
 | `3` | Open Budgets |
 | `4` | Open Categories |
-| `A` | Add transaction on the Transactions screen |
-| `E` | Edit the selected transaction |
-| `D` | Delete the selected transaction after confirmation |
+| `A` | Add a transaction (Transactions) or category (Categories) |
+| `E` | Edit the selected transaction or category |
+| `D` | Delete the selected transaction or category after confirmation |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |
@@ -108,8 +122,12 @@ uv run pytest
 ## Database
 
 Bagel creates and seeds `data/bagel.db` automatically when the application
-starts, including the starter Cash account and default categories. Database
-files live in `data/` and are ignored by Git.
+starts. This includes the starter Cash account and a default category tree
+grouped into Housing (`must`), Daily Living (`need`) and Lifestyle (`want`),
+with common categories such as Rent, Groceries, Public Transport and
+Entertainment. Categories seeded as flat defaults by earlier versions are
+attached under their new parent groups without losing their identifiers or
+user edits. Database files live in `data/` and are ignored by Git.
 
 To create and seed the default database without launching the interface, run:
 

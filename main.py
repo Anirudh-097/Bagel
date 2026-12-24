@@ -13,6 +13,7 @@ from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
+from services.category_service import CategoryService
 from services.transaction_service import TransactionService
 
 BAGEL_DARK_THEME = Theme(
@@ -69,6 +70,7 @@ class BagelApp(App[None]):
         initialize_database(self._connection)
         seed_defaults(self._connection)
         self.transaction_service = TransactionService(self._connection)
+        self.category_service = CategoryService(self._connection)
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")

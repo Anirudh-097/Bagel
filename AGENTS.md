@@ -376,19 +376,19 @@ transactions, and the changes persist after restarting the app.
 **Outcome:** Users can organise spending with editable hierarchical
 categories.
 
--   [ ] Add category creation and validation.\
+-   [x] Add category creation and validation.\
     Commit: `feat(categories): create categories`
--   [ ] Add parent-child category relationships.\
+-   [x] Add parent-child category relationships.\
     Commit: `feat(categories): support nested categories`
--   [ ] Add `must`, `need` and `want` nature classification.\
+-   [x] Add `must`, `need` and `want` nature classification.\
     Commit: `feat(categories): classify category nature`
--   [ ] Add category editing and safe deletion rules.\
+-   [x] Add category editing and safe deletion rules.\
     Commit: `feat(categories): edit and delete categories safely`
--   [ ] Display the category hierarchy in the Categories screen.\
+-   [x] Display the category hierarchy in the Categories screen.\
     Commit: `feat(ui): display category tree`
--   [ ] Populate a useful starter category set.\
+-   [x] Populate a useful starter category set.\
     Commit: `feat(categories): add default category catalogue`
--   [ ] Test hierarchy validation and category deletion behaviour.\
+-   [x] Test hierarchy validation and category deletion behaviour.\
     Commit: `test(categories): cover hierarchy and validation`
 
 **Done when:** Users can manage a category tree and transactions can

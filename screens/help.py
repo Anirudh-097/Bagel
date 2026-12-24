@@ -10,9 +10,9 @@ from widgets.navigation import NAV_ITEMS
 
 SHORTCUTS: tuple[tuple[str, str], ...] = (
     *((item.shortcut, f"Open {item.label}") for item in NAV_ITEMS),
-    ("A", "Add transaction (Transactions screen)"),
-    ("E", "Edit selected transaction (Transactions screen)"),
-    ("D", "Delete selected transaction (Transactions screen)"),
+    ("A", "Add transaction or category (Transactions / Categories screen)"),
+    ("E", "Edit selected transaction or category"),
+    ("D", "Delete selected transaction or category"),
     ("?", "Open or close this help view"),
     ("Esc", "Close this help view"),
     ("q", "Quit Bagel"),

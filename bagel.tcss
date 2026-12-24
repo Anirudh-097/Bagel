@@ -80,7 +80,8 @@ Footer {
 }
 
 ConfirmScreen,
-TransactionFormScreen {
+TransactionFormScreen,
+CategoryFormScreen {
     align: center middle;
     background: $background 60%;
 }
@@ -146,9 +147,23 @@ TransactionFormScreen {
     display: none;
 }
 
-.transactions-panel {
+.transactions-panel,
+.categories-panel {
     height: 1fr;
     padding: 1 2;
+}
+
+#categories-toolbar {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#categories-toolbar Button {
+    margin-left: 1;
+}
+
+#categories-table {
+    height: 1fr;
 }
 
 #transactions-toolbar {
