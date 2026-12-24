@@ -75,6 +75,12 @@ You should see the startup message:
 Bagel - local-first expense tracker
 ```
 
+## Running tests
+
+```bash
+uv run pytest
+```
+
 ## Project structure
 
 ```text

@@ -282,7 +282,7 @@ tested.
 -   [x] Add a README with project purpose, installation and run
     instructions.\
     Commit: `docs(readme): add project overview and setup guide`
--   [ ] Configure basic pytest discovery and add a smoke test.\
+-   [x] Configure basic pytest discovery and add a smoke test.\
     Commit: `test(setup): add application smoke test`
 
 **Done when:** A new developer can follow the README, install
