@@ -353,7 +353,7 @@ the app remains usable at a typical terminal size.
     Commit: `feat(transactions): validate transaction input`
 -   [x] Implement transaction listing with date ordering.\
     Commit: `feat(transactions): list transactions`
--   [ ] Implement transaction editing.\
+-   [x] Implement transaction editing.\
     Commit: `feat(transactions): edit existing transactions`
 -   [ ] Implement transaction deletion with confirmation in the UI.\
     Commit: `feat(transactions): delete transactions safely`

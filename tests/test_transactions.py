@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from database.seed import seed_defaults
-from services.transaction_service import TransactionService
+from services.transaction_service import TransactionNotFoundError, TransactionService
 
 
 @pytest.fixture
@@ -246,3 +246,140 @@ def test_list_transactions_orders_by_date_newest_first(
         middle.id,
         older.id,
     ]
+
+
+def test_get_transaction_returns_stored_record_and_rejects_missing(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    created = service.create_transaction(
+        account_id=account_id(seeded_connection),
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=category_id(seeded_connection),
+        note="Lunch",
+    )
+
+    fetched = service.get_transaction(created.id or 0)
+    assert fetched == created
+
+    with pytest.raises(TransactionNotFoundError):
+        service.get_transaction(999)
+
+    for invalid_id in (0, -1, True, "1"):
+        with pytest.raises(ValueError):
+            service.get_transaction(invalid_id)  # type: ignore[arg-type]
+
+
+def test_update_transaction_persists_changed_fields(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    created = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=category_id(seeded_connection),
+        note="Lunch",
+    )
+    assert created.id is not None
+
+    updated = service.update_transaction(
+        created.id,
+        account_id=cash_id,
+        type="expense",
+        amount_paise=9999,
+        occurred_on="2026-12-20",
+        category_id=category_id(seeded_connection, "Shopping"),
+        note="Updated note",
+    )
+
+    assert updated.id == created.id
+    assert service.get_transaction(created.id) == updated
+    row = seeded_connection.execute(
+        "SELECT * FROM transactions WHERE id = ?",
+        (created.id,),
+    ).fetchone()
+    assert row["amount_paise"] == 9999
+    assert row["occurred_on"] == "2026-12-20"
+    assert row["category_id"] == category_id(seeded_connection, "Shopping")
+    assert row["note"] == "Updated note"
+
+
+def test_update_transaction_can_change_type_and_clear_category(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    created = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=category_id(seeded_connection),
+    )
+    assert created.id is not None
+
+    updated = service.update_transaction(
+        created.id,
+        account_id=cash_id,
+        type="income",
+        amount_paise=5000,
+        occurred_on="2026-12-24",
+        note="Refund",
+    )
+
+    assert updated.type == "income"
+    assert updated.category_id is None
+    assert service.get_transaction(created.id) == updated
+
+
+def test_update_transaction_rejects_invalid_changes_without_altering_row(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    groceries_id = category_id(seeded_connection)
+    created = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=2500,
+        occurred_on="2026-12-24",
+        category_id=groceries_id,
+        note="Original",
+    )
+    assert created.id is not None
+
+    with pytest.raises(ValueError):
+        service.update_transaction(
+            created.id,
+            account_id=cash_id,
+            type="income",
+            amount_paise=0,
+            occurred_on="2026-12-24",
+        )
+
+    with pytest.raises(ValueError, match="Category does not exist"):
+        service.update_transaction(
+            created.id,
+            account_id=cash_id,
+            type="expense",
+            amount_paise=2500,
+            occurred_on="2026-12-24",
+            category_id=999,
+        )
+
+    assert service.get_transaction(created.id) == created
+
+    with pytest.raises(TransactionNotFoundError):
+        service.update_transaction(
+            999,
+            account_id=cash_id,
+            type="expense",
+            amount_paise=2500,
+            occurred_on="2026-12-24",
+            category_id=groceries_id,
+        )

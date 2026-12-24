@@ -64,3 +64,52 @@ def fetch_transactions(connection: sqlite3.Connection) -> list[Transaction]:
         """
     ).fetchall()
     return [_row_to_transaction(row) for row in rows]
+
+
+def fetch_transaction(
+    connection: sqlite3.Connection,
+    transaction_id: int,
+) -> Transaction | None:
+    """Return a single transaction by identifier, or None when missing."""
+    row = connection.execute(
+        "SELECT * FROM transactions WHERE id = ?",
+        (transaction_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return _row_to_transaction(row)
+
+
+def update_transaction(
+    connection: sqlite3.Connection,
+    transaction: Transaction,
+) -> bool:
+    """Update an existing transaction and report whether a row was changed."""
+    if transaction.id is None:
+        raise ValueError("Cannot update a transaction without an id.")
+    cursor = connection.execute(
+        """
+        UPDATE transactions
+        SET account_id = ?,
+            category_id = ?,
+            type = ?,
+            amount_paise = ?,
+            occurred_on = ?,
+            transfer_account_id = ?,
+            nature_override = ?,
+            note = ?
+        WHERE id = ?
+        """,
+        (
+            transaction.account_id,
+            transaction.category_id,
+            transaction.type,
+            transaction.amount_paise,
+            transaction.occurred_on,
+            transaction.transfer_account_id,
+            transaction.nature_override,
+            transaction.note,
+            transaction.id,
+        ),
+    )
+    return cursor.rowcount > 0

@@ -5,8 +5,17 @@ import sqlite3
 
 from database.account_repository import account_exists
 from database.category_repository import category_exists
-from database.transaction_repository import fetch_transactions, insert_transaction
+from database.transaction_repository import (
+    fetch_transaction,
+    fetch_transactions,
+    insert_transaction,
+    update_transaction as update_transaction_record,
+)
 from models import Transaction
+
+
+class TransactionNotFoundError(LookupError):
+    """Raised when a transaction identifier does not match a stored record."""
 
 
 class TransactionService:
@@ -47,6 +56,63 @@ class TransactionService:
     def list_transactions(self) -> list[Transaction]:
         """Return all transactions ordered by date, newest first."""
         return fetch_transactions(self._connection)
+
+    def get_transaction(self, transaction_id: int) -> Transaction:
+        """Return one transaction or raise when the identifier is missing."""
+        self._validate_transaction_id(transaction_id)
+        transaction = fetch_transaction(self._connection, transaction_id)
+        if transaction is None:
+            raise TransactionNotFoundError(
+                f"Transaction {transaction_id} does not exist."
+            )
+        return transaction
+
+    def update_transaction(
+        self,
+        transaction_id: int,
+        *,
+        account_id: int,
+        type: str,
+        amount_paise: int,
+        occurred_on: str,
+        category_id: int | None = None,
+        transfer_account_id: int | None = None,
+        nature_override: str | None = None,
+        note: str = "",
+    ) -> Transaction:
+        """Validate and persist changes to an existing transaction."""
+        self._validate_transaction_id(transaction_id)
+        if fetch_transaction(self._connection, transaction_id) is None:
+            raise TransactionNotFoundError(
+                f"Transaction {transaction_id} does not exist."
+            )
+        transaction = Transaction(
+            id=transaction_id,
+            account_id=account_id,
+            type=type,
+            amount_paise=amount_paise,
+            occurred_on=occurred_on,
+            category_id=category_id,
+            transfer_account_id=transfer_account_id,
+            nature_override=nature_override,
+            note=note,
+        )
+        self._validate_references(transaction)
+        with self._connection:
+            if not update_transaction_record(self._connection, transaction):
+                raise TransactionNotFoundError(
+                    f"Transaction {transaction_id} does not exist."
+                )
+        return transaction
+
+    @staticmethod
+    def _validate_transaction_id(transaction_id: int) -> None:
+        if (
+            not isinstance(transaction_id, int)
+            or isinstance(transaction_id, bool)
+            or transaction_id <= 0
+        ):
+            raise ValueError("Transaction id must be a positive integer.")
 
     def _validate_references(self, transaction: Transaction) -> None:
         """Ensure the account and category references exist before writing."""
