@@ -376,7 +376,7 @@ transactions, and the changes persist after restarting the app.
 **Outcome:** Users can organise spending with editable hierarchical
 categories.
 
--   [ ] Add category creation and validation.\
+-   [x] Add category creation and validation.\
     Commit: `feat(categories): create categories`
 -   [ ] Add parent-child category relationships.\
     Commit: `feat(categories): support nested categories`
