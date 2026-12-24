@@ -328,7 +328,7 @@ language.
 -   [x] Add primary navigation for Dashboard, Transactions, Budgets and
     Categories.\
     Commit: `feat(ui): add primary screen navigation`
--   [ ] Add placeholder screens with consistent panel styling.\
+-   [x] Add placeholder screens with consistent panel styling.\
     Commit: `feat(ui): add placeholder screens`
 -   [ ] Define keyboard bindings for navigation, help and quit.\
     Commit: `feat(ui): add keyboard navigation bindings`

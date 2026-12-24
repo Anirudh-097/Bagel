@@ -9,6 +9,7 @@ from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.transactions import TransactionsScreen
+from widgets.placeholder_panel import PlaceholderPanel
 
 
 def test_app_starts_on_dashboard() -> None:
@@ -22,6 +23,7 @@ def test_app_starts_on_dashboard() -> None:
             assert app.screen.query_one(Footer) is not None
             assert isinstance(app.screen, DashboardScreen)
             assert app.screen.query_one("#primary-navigation") is not None
+            assert app.screen.query_one(PlaceholderPanel) is not None
 
     asyncio.run(run_app())
 
@@ -40,5 +42,6 @@ def test_navigation_buttons_switch_primary_screens() -> None:
                 await pilot.click(f"#nav-{screen_id}")
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
+                assert app.screen.query_one(PlaceholderPanel) is not None
 
     asyncio.run(run_app())

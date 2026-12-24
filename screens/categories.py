@@ -1,9 +1,9 @@
 """Categories screen placeholder."""
 
 from textual.app import ComposeResult
-from textual.widgets import Static
 
 from screens.base import BaseScreen
+from widgets.placeholder_panel import PlaceholderPanel
 
 
 class CategoriesScreen(BaseScreen):
@@ -11,4 +11,8 @@ class CategoriesScreen(BaseScreen):
     SCREEN_TITLE = "Categories"
 
     def compose_content(self) -> ComposeResult:
-        yield Static("Categories", classes="screen-heading")
+        yield PlaceholderPanel(
+            title="Categories",
+            description="The category tree and must / need / want classification will be managed here.",
+            hint="Category creation, editing and hierarchy are planned for later.",
+        )

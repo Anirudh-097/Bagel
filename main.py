@@ -13,6 +13,7 @@ class BagelApp(App[None]):
 
     TITLE = "Bagel"
     SUB_TITLE = "Local-first expense tracker"
+    CSS_PATH = "bagel.tcss"
 
     SCREENS = {
         "dashboard": DashboardScreen,

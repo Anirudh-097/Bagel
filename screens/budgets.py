@@ -1,9 +1,9 @@
 """Budgets screen placeholder."""
 
 from textual.app import ComposeResult
-from textual.widgets import Static
 
 from screens.base import BaseScreen
+from widgets.placeholder_panel import PlaceholderPanel
 
 
 class BudgetsScreen(BaseScreen):
@@ -11,4 +11,8 @@ class BudgetsScreen(BaseScreen):
     SCREEN_TITLE = "Budgets"
 
     def compose_content(self) -> ComposeResult:
-        yield Static("Budgets", classes="screen-heading")
+        yield PlaceholderPanel(
+            title="Budgets",
+            description="Monthly category budgets and savings targets will be tracked here.",
+            hint="Budget progress and overspending warnings are planned for later.",
+        )
