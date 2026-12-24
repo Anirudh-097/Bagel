@@ -321,7 +321,7 @@ persist valid records while rejecting invalid data.
 **Outcome:** A navigable Textual shell with a consistent visual
 language.
 
--   [ ] Create the main Textual application class.\
+-   [x] Create the main Textual application class.\
     Commit: `feat(ui): create Textual application shell`
 -   [ ] Add the header, footer and application title.\
     Commit: `feat(ui): add application header and footer`
