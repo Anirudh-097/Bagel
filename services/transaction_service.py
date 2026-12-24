@@ -3,6 +3,8 @@
 from dataclasses import replace
 import sqlite3
 
+from datetime import date
+
 from database.account_repository import account_exists, list_accounts
 from database.category_repository import category_exists, list_categories
 from database.transaction_repository import (
@@ -12,7 +14,12 @@ from database.transaction_repository import (
     insert_transaction,
     update_transaction as update_transaction_record,
 )
-from models import Account, Category, Transaction
+from models import (
+    TRANSACTION_TYPES,
+    Account,
+    Category,
+    Transaction,
+)
 
 
 class TransactionNotFoundError(LookupError):
@@ -54,9 +61,62 @@ class TransactionService:
             transaction_id = insert_transaction(self._connection, transaction)
         return replace(transaction, id=transaction_id)
 
-    def list_transactions(self) -> list[Transaction]:
-        """Return all transactions ordered by date, newest first."""
-        return fetch_transactions(self._connection)
+    def list_transactions(
+        self,
+        *,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        type: str | None = None,
+        category_id: int | None = None,
+    ) -> list[Transaction]:
+        """Return transactions matching optional filters, newest first."""
+        if date_from is not None:
+            self._validate_filter_date("date_from", date_from)
+        if date_to is not None:
+            self._validate_filter_date("date_to", date_to)
+        if date_from is not None and date_to is not None and date_from > date_to:
+            raise ValueError("Start date must not be after end date.")
+        if type is not None and type not in TRANSACTION_TYPES:
+            raise ValueError(
+                "Transaction type must be one of: "
+                f"{', '.join(sorted(TRANSACTION_TYPES))}."
+            )
+        if category_id is not None:
+            if (
+                not isinstance(category_id, int)
+                or isinstance(category_id, bool)
+                or category_id <= 0
+            ):
+                raise ValueError("Category id must be a positive integer.")
+            if not category_exists(self._connection, category_id):
+                raise ValueError("Category does not exist.")
+        return fetch_transactions(
+            self._connection,
+            date_from=date_from,
+            date_to=date_to,
+            transaction_type=type,
+            category_id=category_id,
+        )
+
+    @staticmethod
+    def _validate_filter_date(name: str, value: str) -> None:
+        if not isinstance(value, str):
+            raise ValueError(
+                f"{name.replace('_', ' ').capitalize()} must be a valid ISO date "
+                "in YYYY-MM-DD format."
+            )
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"{name.replace('_', ' ').capitalize()} must be a valid ISO date "
+                "in YYYY-MM-DD format."
+            ) from exc
+        if parsed.isoformat() != value:
+            raise ValueError(
+                f"{name.replace('_', ' ').capitalize()} must be a valid ISO date "
+                "in YYYY-MM-DD format."
+            )
 
     def list_accounts(self) -> list[Account]:
         """Return active accounts available for transaction entry."""

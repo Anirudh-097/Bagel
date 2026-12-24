@@ -867,3 +867,218 @@ def test_transactions_screen_buttons_open_form_and_delete_dialog() -> None:
             assert isinstance(app.screen, TransactionsScreen)
 
     asyncio.run(run_app())
+
+
+def test_list_transactions_filters_by_date_type_and_category(
+    seeded_connection: sqlite3.Connection,
+) -> None:
+    service = TransactionService(seeded_connection)
+    cash_id = account_id(seeded_connection)
+    groceries_id = category_id(seeded_connection)
+    shopping_id = category_id(seeded_connection, "Shopping")
+
+    groceries = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=15000,
+        occurred_on="2026-11-15",
+        category_id=groceries_id,
+        note="Groceries",
+    )
+    salary = service.create_transaction(
+        account_id=cash_id,
+        type="income",
+        amount_paise=500000,
+        occurred_on="2026-12-01",
+        note="Salary",
+    )
+    shopping = service.create_transaction(
+        account_id=cash_id,
+        type="expense",
+        amount_paise=30000,
+        occurred_on="2026-12-24",
+        category_id=shopping_id,
+        note="Shoes",
+    )
+
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(
+            date_from="2026-12-01",
+            date_to="2026-12-01",
+        )
+    ] == [salary.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(date_from="2026-12-01")
+    ] == [shopping.id, salary.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(date_to="2026-11-30")
+    ] == [groceries.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(type="expense")
+    ] == [shopping.id, groceries.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(type="income")
+    ] == [salary.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(
+            category_id=groceries_id
+        )
+    ] == [groceries.id]
+    assert [
+        transaction.id
+        for transaction in service.list_transactions(
+            date_from="2026-12-01",
+            date_to="2026-12-31",
+            type="expense",
+            category_id=shopping_id,
+        )
+    ] == [shopping.id]
+    assert service.list_transactions(type="transfer") == []
+
+
+@pytest.mark.parametrize(
+    ("filters", "message"),
+    [
+        ({"date_from": "2026-02-30"}, "valid ISO date"),
+        ({"date_to": "24-12-2026"}, "valid ISO date"),
+        (
+            {"date_from": "2026-12-31", "date_to": "2026-12-01"},
+            "must not be after",
+        ),
+        ({"type": "refund"}, "Transaction type must be one of"),
+        ({"category_id": 0}, "positive integer"),
+        ({"category_id": True}, "positive integer"),
+        ({"category_id": 999_999}, "Category does not exist"),
+    ],
+)
+def test_list_transactions_rejects_invalid_filters(
+    seeded_connection: sqlite3.Connection,
+    filters: dict[str, object],
+    message: str,
+) -> None:
+    service = TransactionService(seeded_connection)
+
+    with pytest.raises(ValueError, match=message):
+        service.list_transactions(**filters)
+
+
+def test_transactions_screen_filters_and_clears_history() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            cash_id = service.list_accounts()[0].id or 0
+            categories = service.list_categories()
+            groceries = next(
+                category for category in categories if category.name == "Groceries"
+            )
+            shopping = next(
+                category for category in categories if category.name == "Shopping"
+            )
+            service.create_transaction(
+                account_id=cash_id,
+                type="expense",
+                amount_paise=15000,
+                occurred_on="2026-11-15",
+                category_id=groceries.id,
+                note="Nov groceries",
+            )
+            service.create_transaction(
+                account_id=cash_id,
+                type="income",
+                amount_paise=500000,
+                occurred_on="2026-12-01",
+                note="Salary",
+            )
+            shopping_transaction = service.create_transaction(
+                account_id=cash_id,
+                type="expense",
+                amount_paise=30000,
+                occurred_on="2026-12-24",
+                category_id=shopping.id,
+                note="Shoes",
+            )
+
+            await pilot.press("2")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, TransactionsScreen)
+            table = screen.query_one("#transactions-table", DataTable)
+            assert table.row_count == 3
+
+            async def apply_filters() -> None:
+                await pilot.click("#filter-apply")
+                await pilot.pause(0.3)
+                await pilot.pause()
+
+            screen.query_one("#filter-type", Select).value = "expense"
+            await pilot.pause()
+            await apply_filters()
+            assert table.row_count == 2
+            assert table.get_row_at(0)[4] == "Shoes"
+            assert table.get_row_at(1)[4] == "Nov groceries"
+
+            screen.query_one("#filter-category", Select).value = str(shopping.id)
+            await pilot.pause()
+            await apply_filters()
+            assert table.row_count == 1
+            assert table.get_row_at(0)[4] == "Shoes"
+
+            screen.query_one("#filter-type", Select).value = "all"
+            screen.query_one("#filter-category", Select).value = "all"
+            screen.query_one("#filter-date-from", Input).value = "2026-12-01"
+            screen.query_one("#filter-date-to", Input).value = "2026-12-31"
+            await pilot.pause()
+            await apply_filters()
+            assert table.row_count == 2
+            assert table.get_row_at(0)[4] == "Shoes"
+            assert table.get_row_at(1)[4] == "Salary"
+
+            screen.query_one("#filter-type", Select).value = "transfer"
+            await pilot.pause()
+            await apply_filters()
+            assert table.row_count == 0
+            empty_state = screen.query_one("#transactions-empty", Static)
+            assert not empty_state.has_class("hidden")
+            assert "match the current filters" in str(empty_state.render())
+
+            screen.query_one("#filter-type", Select).value = "expense"
+            screen.query_one("#filter-date-from", Input).value = "2026-13-01"
+            await pilot.pause()
+            await apply_filters()
+            error = screen.query_one("#filter-error", Static)
+            assert "valid ISO date" in str(error.render())
+            assert table.row_count == 0
+
+            await pilot.click("#filter-clear")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert screen.query_one("#filter-type", Select).value == "all"
+            assert screen.query_one("#filter-category", Select).value == "all"
+            assert screen.query_one("#filter-date-from", Input).value == ""
+            assert screen.query_one("#filter-date-to", Input).value == ""
+            assert str(error.render()) == ""
+            assert table.row_count == 3
+
+            screen.query_one("#filter-type", Select).value = "expense"
+            await pilot.pause()
+            await apply_filters()
+            assert table.row_count == 2
+            await pilot.press("E")
+            await pilot.pause()
+            assert isinstance(app.screen, TransactionFormScreen)
+            assert app.screen.query_one("#tx-amount", Input).value == "300.00"
+            await pilot.press("escape")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert app.screen is screen
+            assert shopping_transaction.id is not None
+
+    asyncio.run(run_app())

@@ -1,10 +1,12 @@
 """Transactions screen with history and record management."""
 
+import sqlite3
+
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Static
+from textual.widgets import Button, DataTable, Input, Select, Static
 
 from models import Transaction
 from screens.base import BaseScreen
@@ -18,6 +20,13 @@ TYPE_LABELS = {
     "expense": "Expense",
     "transfer": "Transfer",
 }
+
+TYPE_FILTER_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("All types", "all"),
+    ("Income", "income"),
+    ("Expense", "expense"),
+    ("Transfer", "transfer"),
+)
 
 
 class TransactionsScreen(BaseScreen):
@@ -49,6 +58,41 @@ class TransactionsScreen(BaseScreen):
                     variant="error",
                     compact=True,
                 )
+            with Vertical(id="transactions-filters"):
+                with Horizontal(id="filter-controls"):
+                    yield Select(
+                        list(TYPE_FILTER_OPTIONS),
+                        allow_blank=False,
+                        value="all",
+                        id="filter-type",
+                        compact=True,
+                    )
+                    yield Select(
+                        self._category_filter_options(),
+                        allow_blank=False,
+                        value="all",
+                        id="filter-category",
+                        compact=True,
+                    )
+                    yield Input(
+                        placeholder="From YYYY-MM-DD",
+                        id="filter-date-from",
+                        compact=True,
+                    )
+                    yield Input(
+                        placeholder="To YYYY-MM-DD",
+                        id="filter-date-to",
+                        compact=True,
+                    )
+                with Horizontal(id="filter-actions"):
+                    yield Button(
+                        "Apply",
+                        id="filter-apply",
+                        variant="primary",
+                        compact=True,
+                    )
+                    yield Button("Clear", id="filter-clear", compact=True)
+                    yield Static("", id="filter-error")
             yield Static(
                 "No transactions yet. Press A or choose Add to record one.",
                 id="transactions-empty",
@@ -69,6 +113,7 @@ class TransactionsScreen(BaseScreen):
 
     def on_screen_resume(self, event: events.ScreenResume) -> None:
         self._ensure_columns()
+        self._sync_category_filter()
         self._refresh_transactions()
 
     def _ensure_columns(self) -> None:
@@ -76,9 +121,53 @@ class TransactionsScreen(BaseScreen):
         if not table.columns:
             table.add_columns("Date", "Type", "Category", "Amount", "Note")
 
-    def _refresh_transactions(self) -> None:
+    def _category_filter_options(self) -> list[tuple[str, str]]:
+        options: list[tuple[str, str]] = [("All categories", "all")]
+        for category in self._service.list_categories():
+            if category.id is not None:
+                options.append((category.name, str(category.id)))
+        return options
+
+    def _sync_category_filter(self) -> None:
+        select = self.query_one("#filter-category", Select)
+        current = select.value
+        options = self._category_filter_options()
+        select.set_options(options)
+        valid_values = {value for _, value in options}
+        if isinstance(current, str) and current in valid_values:
+            select.value = current
+        else:
+            select.value = "all"
+
+    def _active_filters(self) -> dict[str, object]:
+        filters: dict[str, object] = {}
+        type_value = self.query_one("#filter-type", Select).value
+        if isinstance(type_value, str) and type_value != "all":
+            filters["type"] = type_value
+
+        category_value = self.query_one("#filter-category", Select).value
+        if isinstance(category_value, str) and category_value != "all":
+            filters["category_id"] = int(category_value)
+
+        date_from = self.query_one("#filter-date-from", Input).value.strip()
+        if date_from:
+            filters["date_from"] = date_from
+
+        date_to = self.query_one("#filter-date-to", Input).value.strip()
+        if date_to:
+            filters["date_to"] = date_to
+        return filters
+
+    def _refresh_transactions(self) -> bool:
         service = self._service
-        self._transactions = service.list_transactions()
+        error_display = self.query_one("#filter-error", Static)
+        try:
+            filters = self._active_filters()
+            self._transactions = service.list_transactions(**filters)
+        except (ValueError, sqlite3.Error) as exc:
+            error_display.update(str(exc))
+            return False
+        error_display.update("")
         self._category_names = {
             category.id: category.name
             for category in service.list_categories()
@@ -98,7 +187,14 @@ class TransactionsScreen(BaseScreen):
             )
 
         empty_state = self.query_one("#transactions-empty", Static)
+        if filters:
+            empty_state.update("No transactions match the current filters.")
+        else:
+            empty_state.update(
+                "No transactions yet. Press A or choose Add to record one."
+            )
         empty_state.set_class(bool(self._transactions), "hidden")
+        return True
 
     def _category_label(self, transaction: Transaction) -> str:
         if transaction.type == "transfer":
@@ -140,8 +236,31 @@ class TransactionsScreen(BaseScreen):
         elif button_id == "tx-delete":
             event.stop()
             self.action_delete_transaction()
+        elif button_id == "filter-apply":
+            event.stop()
+            self.action_apply_filters()
+        elif button_id == "filter-clear":
+            event.stop()
+            self.action_clear_filters()
         else:
             super().on_button_pressed(event)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id in ("filter-date-from", "filter-date-to"):
+            event.stop()
+            self.action_apply_filters()
+
+    def action_apply_filters(self) -> None:
+        """Apply the current date, type and category filters."""
+        self._refresh_transactions()
+
+    def action_clear_filters(self) -> None:
+        """Reset all transaction filters and show the full history."""
+        self.query_one("#filter-type", Select).value = "all"
+        self.query_one("#filter-category", Select).value = "all"
+        self.query_one("#filter-date-from", Input).value = ""
+        self.query_one("#filter-date-to", Input).value = ""
+        self._refresh_transactions()
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         event.stop()

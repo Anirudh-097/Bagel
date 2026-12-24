@@ -54,14 +54,38 @@ def _row_to_transaction(row: sqlite3.Row) -> Transaction:
     )
 
 
-def fetch_transactions(connection: sqlite3.Connection) -> list[Transaction]:
-    """Return all transactions ordered by date, newest first."""
+def fetch_transactions(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    transaction_type: str | None = None,
+    category_id: int | None = None,
+) -> list[Transaction]:
+    """Return transactions matching optional filters, newest first."""
+    clauses: list[str] = []
+    parameters: list[object] = []
+    if date_from is not None:
+        clauses.append("occurred_on >= ?")
+        parameters.append(date_from)
+    if date_to is not None:
+        clauses.append("occurred_on <= ?")
+        parameters.append(date_to)
+    if transaction_type is not None:
+        clauses.append("type = ?")
+        parameters.append(transaction_type)
+    if category_id is not None:
+        clauses.append("category_id = ?")
+        parameters.append(category_id)
+
+    where_clause = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = connection.execute(
-        """
+        f"""
         SELECT *
-        FROM transactions
+        FROM transactions{where_clause}
         ORDER BY occurred_on DESC, id DESC
-        """
+        """,
+        parameters,
     ).fetchall()
     return [_row_to_transaction(row) for row in rows]
 

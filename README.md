@@ -80,6 +80,9 @@ Bagel creates and seeds its local database automatically on first launch.
    are entered in rupees, such as `150.50`, and stored as integer paise.
 3. Select a row and press `E` to edit it, or press `D` to delete it after
    confirming the prompt.
+4. Use the filter bar to narrow the history by date range, type or
+   category. Press **Apply** (or Enter in a date field) to filter and
+   **Clear** to show every transaction again.
 
 ## Keyboard shortcuts
 

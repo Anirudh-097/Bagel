@@ -361,7 +361,7 @@ the app remains usable at a typical terminal size.
     Commit: `feat(ui): add transaction entry form`
 -   [x] Add a DataTable for transaction history.\
     Commit: `feat(ui): display transaction history`
--   [ ] Add date, type and category filters.\
+-   [x] Add date, type and category filters.\
     Commit: `feat(transactions): add transaction filters`
 -   [ ] Add transaction service and validation tests.\
     Commit: `test(transactions): cover transaction workflows`

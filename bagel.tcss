@@ -167,6 +167,35 @@ TransactionFormScreen {
     margin-left: 1;
 }
 
+#transactions-filters {
+    height: 2;
+    margin-bottom: 1;
+}
+
+#filter-controls {
+    height: 1;
+}
+
+#filter-controls Select,
+#filter-controls Input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+#filter-actions {
+    height: 1;
+}
+
+#filter-actions Button {
+    margin-right: 1;
+}
+
+#filter-error {
+    width: 1fr;
+    height: 1;
+    color: $error;
+}
+
 #transactions-table {
     height: 1fr;
 }
