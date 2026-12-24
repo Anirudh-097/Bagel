@@ -279,7 +279,7 @@ tested.
 -   [x] Add `.gitignore` for virtual environments, caches, local
     databases and secrets.\
     Commit: `chore(git): ignore generated and local files`
--   [ ] Add a README with project purpose, installation and run
+-   [x] Add a README with project purpose, installation and run
     instructions.\
     Commit: `docs(readme): add project overview and setup guide`
 -   [ ] Configure basic pytest discovery and add a smoke test.\

@@ -1,32 +1,45 @@
 # Bagel
 
-A local-first terminal expense tracker.
+Bagel is a beginner-friendly, keyboard-driven personal finance manager for the
+terminal. It is built with Python, Textual and SQLite, and keeps all data
+local.
 
-## Virtual environment setup
+## Project purpose
 
-Bagel targets Python 3.12 or newer. The repository pins the interpreter in
-`.python-version`.
+Bagel helps one person manage their money from the terminal:
 
-### Using uv (recommended)
+- Record income, expenses and transfers.
+- Organise transactions with hierarchical categories classified as `must`,
+  `need` or `want`.
+- Set monthly budgets and savings targets.
+- Review balances, spending trends and category breakdowns.
+- Export and back up local data.
 
-[uv](https://docs.astral.sh/uv/) manages the virtual environment and locked
-dependencies:
+## Requirements
+
+- Python 3.12 or newer
+- [uv](https://docs.astral.sh/uv/) for dependency management (recommended)
+
+## Installation
+
+From the project root, install the locked dependencies:
 
 ```bash
 uv sync
 ```
 
-This creates `.venv` and installs the dependencies from `uv.lock`. Run tools
-without activating the environment using `uv run <command>`, or activate it as
-shown below.
+`uv sync` creates a `.venv` virtual environment and installs the runtime and
+development dependencies listed in `pyproject.toml`.
 
 ### Using Python's built-in venv
+
+If you prefer to create the environment yourself:
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment:
+Activate it:
 
 ```powershell
 # Windows PowerShell
@@ -38,5 +51,39 @@ Activate the environment:
 source .venv/bin/activate
 ```
 
-Dependencies can then be installed into the active environment with `uv pip
-install -r requirements.txt` once a requirements file is available.
+Then install the dependencies into the active environment:
+
+```bash
+uv pip install --group dev -r pyproject.toml
+```
+
+## Running Bagel
+
+```bash
+uv run python main.py
+```
+
+Or, with the virtual environment activated:
+
+```bash
+python main.py
+```
+
+You should see the startup message:
+
+```text
+Bagel - local-first expense tracker
+```
+
+## Project structure
+
+```text
+main.py          application entry point
+database/        SQLite connection, schema and seed data
+models/          domain models
+services/        business logic
+screens/         Textual screens
+widgets/         reusable Textual widgets
+tests/           automated tests
+data/            local database files (not committed)
+```
