@@ -1,6 +1,7 @@
 """Application entry point for Bagel."""
 
 from textual.app import App
+from textual.binding import Binding
 
 from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
@@ -15,6 +16,20 @@ class BagelApp(App[None]):
     SUB_TITLE = "Local-first expense tracker"
     CSS_PATH = "bagel.tcss"
 
+    BINDINGS = [
+        Binding("1", "show_screen('dashboard')", "Dashboard", show=False),
+        Binding("2", "show_screen('transactions')", "Transactions", show=False),
+        Binding("3", "show_screen('budgets')", "Budgets", show=False),
+        Binding("4", "show_screen('categories')", "Categories", show=False),
+        Binding(
+            "question_mark",
+            "show_help",
+            "Help",
+            key_display="?",
+        ),
+        Binding("q", "quit", "Quit"),
+    ]
+
     SCREENS = {
         "dashboard": DashboardScreen,
         "transactions": TransactionsScreen,
@@ -24,6 +39,14 @@ class BagelApp(App[None]):
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")
+
+    def action_show_screen(self, screen_id: str) -> None:
+        """Activate a primary screen from a keyboard binding."""
+        self.show_screen(screen_id)
+
+    def action_show_help(self) -> None:
+        """Open the keyboard shortcut help view."""
+        self.notify("Help view is coming soon.")
 
     def show_screen(self, screen_id: str) -> None:
         """Switch to a primary screen by identifier."""

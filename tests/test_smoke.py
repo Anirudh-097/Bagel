@@ -45,3 +45,22 @@ def test_navigation_buttons_switch_primary_screens() -> None:
                 assert app.screen.query_one(PlaceholderPanel) is not None
 
     asyncio.run(run_app())
+
+
+def test_keyboard_navigation_switches_primary_screens() -> None:
+    async def run_app() -> None:
+        app = BagelApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            for key, screen_type in (
+                ("2", TransactionsScreen),
+                ("3", BudgetsScreen),
+                ("4", CategoriesScreen),
+                ("1", DashboardScreen),
+            ):
+                await pilot.press(key)
+                await pilot.pause()
+                assert isinstance(app.screen, screen_type)
+                assert app.screen.query_one(PlaceholderPanel) is not None
+
+    asyncio.run(run_app())

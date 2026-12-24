@@ -330,7 +330,7 @@ language.
     Commit: `feat(ui): add primary screen navigation`
 -   [x] Add placeholder screens with consistent panel styling.\
     Commit: `feat(ui): add placeholder screens`
--   [ ] Define keyboard bindings for navigation, help and quit.\
+-   [x] Define keyboard bindings for navigation, help and quit.\
     Commit: `feat(ui): add keyboard navigation bindings`
 -   [ ] Add the initial dark theme and reusable CSS styles.\
     Commit: `style(ui): define initial dark terminal theme`
