@@ -3,8 +3,8 @@
 from dataclasses import replace
 import sqlite3
 
-from database.account_repository import account_exists
-from database.category_repository import category_exists
+from database.account_repository import account_exists, list_accounts
+from database.category_repository import category_exists, list_categories
 from database.transaction_repository import (
     delete_transaction as delete_transaction_record,
     fetch_transaction,
@@ -12,7 +12,7 @@ from database.transaction_repository import (
     insert_transaction,
     update_transaction as update_transaction_record,
 )
-from models import Transaction
+from models import Account, Category, Transaction
 
 
 class TransactionNotFoundError(LookupError):
@@ -57,6 +57,14 @@ class TransactionService:
     def list_transactions(self) -> list[Transaction]:
         """Return all transactions ordered by date, newest first."""
         return fetch_transactions(self._connection)
+
+    def list_accounts(self) -> list[Account]:
+        """Return active accounts available for transaction entry."""
+        return list_accounts(self._connection)
+
+    def list_categories(self) -> list[Category]:
+        """Return active categories available for transaction entry."""
+        return list_categories(self._connection)
 
     def get_transaction(self, transaction_id: int) -> Transaction:
         """Return one transaction or raise when the identifier is missing."""

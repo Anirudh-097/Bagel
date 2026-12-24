@@ -357,7 +357,7 @@ the app remains usable at a typical terminal size.
     Commit: `feat(transactions): edit existing transactions`
 -   [x] Implement transaction deletion with confirmation in the UI.\
     Commit: `feat(transactions): delete transactions safely`
--   [ ] Add a Textual form for recording income and expenses.\
+-   [x] Add a Textual form for recording income and expenses.\
     Commit: `feat(ui): add transaction entry form`
 -   [ ] Add a DataTable for transaction history.\
     Commit: `feat(ui): display transaction history`

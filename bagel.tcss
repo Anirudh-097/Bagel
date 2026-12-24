@@ -79,7 +79,8 @@ Footer {
     color: $foreground;
 }
 
-ConfirmScreen {
+ConfirmScreen,
+TransactionFormScreen {
     align: center middle;
     background: $background 60%;
 }
@@ -114,5 +115,29 @@ ConfirmScreen {
 
 .dialog-error {
     color: $error;
+    margin-top: 1;
+}
+
+.form-dialog {
+    width: 72;
+    max-width: 95%;
+}
+
+.form-row {
+    height: 1;
+}
+
+.field-label {
+    width: 12;
+    height: 1;
+    color: $foreground;
+}
+
+.form-row Input,
+.form-row Select {
+    width: 1fr;
+}
+
+.form-dialog .dialog-buttons {
     margin-top: 1;
 }

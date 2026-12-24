@@ -8,7 +8,9 @@ import pytest
 from database.seed import seed_defaults
 from main import BagelApp
 from screens.confirm import ConfirmScreen
+from screens.transaction_form import TransactionFormScreen
 from services.transaction_service import TransactionNotFoundError, TransactionService
+from textual.widgets import Input, Select, Static
 
 
 @pytest.fixture
@@ -416,7 +418,7 @@ def test_delete_transaction_removes_row(
 
 def test_confirm_dialog_returns_choice() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         results: list[bool | None] = []
         async with app.run_test() as pilot:
             await pilot.pause()
@@ -456,5 +458,199 @@ def test_confirm_dialog_returns_choice() -> None:
             await pilot.press("n")
             await pilot.pause()
             assert results == [True, False, True, False]
+
+    asyncio.run(run_app())
+
+
+def test_transaction_form_creates_expense() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            results: list[object] = []
+            app.push_screen(
+                TransactionFormScreen(app.transaction_service),
+                callback=results.append,
+            )
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+
+            category = app.transaction_service.list_categories()[0]
+            form.query_one("#tx-amount", Input).value = "150.50"
+            form.query_one("#tx-date", Input).value = "2026-12-24"
+            form.query_one("#tx-category", Select).value = str(category.id)
+            form.query_one("#tx-note", Input).value = "Weekly shop"
+            await pilot.click("#tx-save")
+            await pilot.pause()
+
+            assert len(results) == 1
+            saved = results[0]
+            assert saved is not None
+            assert saved.type == "expense"
+            assert saved.amount_paise == 15050
+            assert saved.occurred_on == "2026-12-24"
+            assert saved.category_id == category.id
+            assert saved.note == "Weekly shop"
+            stored = app.transaction_service.list_transactions()
+            assert stored == [saved]
+            assert not isinstance(app.screen, TransactionFormScreen)
+
+    asyncio.run(run_app())
+
+
+def test_transaction_form_shows_validation_errors_inline() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            results: list[object] = []
+            app.push_screen(
+                TransactionFormScreen(app.transaction_service),
+                callback=results.append,
+            )
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+
+            amount_input = form.query_one("#tx-amount", Input)
+            error = form.query_one("#tx-error", Static)
+
+            async def save() -> None:
+                await pilot.click("#tx-save")
+                await pilot.pause(0.3)
+                await pilot.pause()
+
+            amount_input.value = "0"
+            await pilot.pause()
+            await save()
+            assert results == []
+            assert isinstance(app.screen, TransactionFormScreen)
+            assert "greater than zero" in str(error.render())
+
+            amount_input.value = "25.00"
+            await pilot.pause()
+            await save()
+            assert results == []
+            assert "must have a category" in str(error.render())
+
+            category = app.transaction_service.list_categories()[0]
+            form.query_one("#tx-category", Select).value = str(category.id)
+            form.query_one("#tx-date", Input).value = "2024-02-30"
+            await pilot.pause()
+            await save()
+            assert results == []
+            assert "valid ISO date" in str(error.render())
+
+            form.query_one("#tx-date", Input).value = "2026-12-24"
+            await pilot.pause()
+            await save()
+            assert len(results) == 1
+            assert app.transaction_service.get_transaction(results[0].id) == results[0]
+
+    asyncio.run(run_app())
+
+
+def test_transaction_form_creates_income_without_category() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            results: list[object] = []
+            app.push_screen(
+                TransactionFormScreen(app.transaction_service),
+                callback=results.append,
+            )
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+
+            form.query_one("#tx-type", Select).value = "income"
+            form.query_one("#tx-amount", Input).value = "5000"
+            form.query_one("#tx-date", Input).value = "2026-12-01"
+            form.query_one("#tx-note", Input).value = "Salary"
+            await pilot.click("#tx-save")
+            await pilot.pause()
+
+            assert len(results) == 1
+            saved = results[0]
+            assert saved.type == "income"
+            assert saved.amount_paise == 500000
+            assert saved.category_id is None
+            assert saved.note == "Salary"
+
+    asyncio.run(run_app())
+
+
+def test_transaction_form_edits_existing_transaction() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.transaction_service
+            account = service.list_accounts()[0]
+            groceries = service.list_categories()[0]
+            shopping = service.list_categories()[-1]
+            existing = service.create_transaction(
+                account_id=account.id or 0,
+                type="expense",
+                amount_paise=15050,
+                occurred_on="2026-12-24",
+                category_id=groceries.id,
+                note="Original",
+            )
+            results: list[object] = []
+            app.push_screen(
+                TransactionFormScreen(service, existing),
+                callback=results.append,
+            )
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+
+            assert form.query_one("#tx-amount", Input).value == "150.50"
+            assert form.query_one("#tx-date", Input).value == "2026-12-24"
+            assert form.query_one("#tx-note", Input).value == "Original"
+            assert (
+                form.query_one("#tx-category", Select).value == str(groceries.id)
+            )
+
+            form.query_one("#tx-amount", Input).value = "99.99"
+            form.query_one("#tx-date", Input).value = "2026-12-20"
+            form.query_one("#tx-category", Select).value = str(shopping.id)
+            form.query_one("#tx-note", Input).value = "Edited"
+            await pilot.click("#tx-save")
+            await pilot.pause()
+
+            assert len(results) == 1
+            updated = results[0]
+            assert updated.id == existing.id
+            assert updated.amount_paise == 9999
+            assert updated.occurred_on == "2026-12-20"
+            assert updated.category_id == shopping.id
+            assert updated.note == "Edited"
+            assert service.list_transactions() == [updated]
+
+    asyncio.run(run_app())
+
+
+def test_transaction_form_cancel_returns_none_and_writes_nothing() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            results: list[object] = []
+            app.push_screen(
+                TransactionFormScreen(app.transaction_service),
+                callback=results.append,
+            )
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionFormScreen)
+            form.query_one("#tx-amount", Input).value = "10.00"
+            await pilot.press("escape")
+            await pilot.pause()
+            assert results == [None]
+            assert app.transaction_service.list_transactions() == []
 
     asyncio.run(run_app())

@@ -91,8 +91,11 @@ uv run pytest
 
 ## Database
 
-Database files live in `data/` and are ignored by Git. Create and seed the
-default account and categories with:
+Bagel creates and seeds `data/bagel.db` automatically when the application
+starts, including the starter Cash account and default categories. Database
+files live in `data/` and are ignored by Git.
+
+To create and seed the default database without launching the interface, run:
 
 ```bash
 uv run python -m database.seed

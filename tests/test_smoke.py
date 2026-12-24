@@ -15,7 +15,7 @@ from widgets.placeholder_panel import PlaceholderPanel
 
 def test_app_starts_on_dashboard() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             assert app.title == "Bagel"
@@ -35,7 +35,7 @@ def test_app_starts_on_dashboard() -> None:
 
 def test_navigation_buttons_switch_primary_screens() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             for screen_id, screen_type in (
@@ -54,7 +54,7 @@ def test_navigation_buttons_switch_primary_screens() -> None:
 
 def test_keyboard_navigation_switches_primary_screens() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             for key, screen_type in (
@@ -73,7 +73,7 @@ def test_keyboard_navigation_switches_primary_screens() -> None:
 
 def test_help_view_lists_shortcuts_and_closes() -> None:
     async def run_app() -> None:
-        app = BagelApp()
+        app = BagelApp(":memory:")
         async with app.run_test() as pilot:
             await pilot.pause()
             await pilot.press("?")

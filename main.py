@@ -1,14 +1,19 @@
 """Application entry point for Bagel."""
 
+from pathlib import Path
+
 from textual.app import App
 from textual.binding import Binding
 from textual.theme import Theme
 
+from database.db import DEFAULT_DB_PATH, get_connection, initialize_database
+from database.seed import seed_defaults
 from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
+from services.transaction_service import TransactionService
 
 BAGEL_DARK_THEME = Theme(
     name="bagel-dark",
@@ -55,14 +60,21 @@ class BagelApp(App[None]):
         "help": HelpScreen,
     }
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: str | Path = DEFAULT_DB_PATH) -> None:
         super().__init__()
         self.register_theme(BAGEL_DARK_THEME)
         self.theme = BAGEL_DARK_THEME.name
         self._previous_screen_id = "dashboard"
+        self._connection = get_connection(db_path)
+        initialize_database(self._connection)
+        seed_defaults(self._connection)
+        self.transaction_service = TransactionService(self._connection)
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")
+
+    def on_unmount(self) -> None:
+        self._connection.close()
 
     def action_show_screen(self, screen_id: str) -> None:
         """Activate a primary screen from a keyboard binding."""
