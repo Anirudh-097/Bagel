@@ -209,3 +209,222 @@ def test_list_categories_rejects_invalid_nature_filter(
 
     with pytest.raises(ValueError, match="nature"):
         service.list_categories(nature=nature)
+
+
+def test_update_category_persists_name_nature_and_parent(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    groceries = service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    assert groceries.id is not None
+
+    updated = service.update_category(
+        groceries.id,
+        name="  Weekly Shop  ",
+        nature="want",
+        parent_id=None,
+    )
+
+    assert updated == service.get_category(groceries.id)
+    assert updated.name == "Weekly Shop"
+    assert updated.nature == "want"
+    assert updated.parent_id is None
+    row = connection.execute(
+        "SELECT * FROM categories WHERE id = ?",
+        (groceries.id,),
+    ).fetchone()
+    assert row["name"] == "Weekly Shop"
+    assert row["nature"] == "want"
+    assert row["parent_id"] is None
+
+    moved = service.update_category(
+        groceries.id,
+        name="Weekly Shop",
+        nature="need",
+        parent_id=food.id,
+    )
+    assert moved.parent_id == food.id
+
+    unchanged = service.update_category(
+        groceries.id,
+        name="Weekly Shop",
+        nature="need",
+        parent_id=food.id,
+    )
+    assert unchanged == moved
+
+
+def test_update_category_rejects_self_and_descendant_parents(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    groceries = service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    market = service.create_category(
+        name="Farmers Market",
+        nature="need",
+        parent_id=groceries.id,
+    )
+    assert food.id is not None and groceries.id is not None
+
+    with pytest.raises(ValueError, match="under itself or one of its descendants"):
+        service.update_category(
+            food.id,
+            name="Food",
+            nature="need",
+            parent_id=food.id,
+        )
+
+    with pytest.raises(ValueError, match="descendants"):
+        service.update_category(
+            food.id,
+            name="Food",
+            nature="need",
+            parent_id=market.id,
+        )
+
+    assert service.get_category(food.id).parent_id is None
+    assert service.get_category(groceries.id).parent_id == food.id
+
+
+def test_update_category_rejects_duplicate_and_invalid_changes(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    travel = service.create_category(name="Travel", nature="want")
+    snacks = service.create_category(
+        name="Snacks",
+        nature="want",
+        parent_id=travel.id,
+    )
+    service.create_category(name="Snacks", nature="want", parent_id=food.id)
+    assert food.id is not None and snacks.id is not None
+
+    with pytest.raises(ValueError, match="already exists"):
+        service.update_category(snacks.id, name="food", nature="want")
+
+    with pytest.raises(ValueError, match="already exists"):
+        service.update_category(
+            snacks.id,
+            name="Snacks",
+            nature="want",
+            parent_id=food.id,
+        )
+
+    with pytest.raises(CategoryNotFoundError):
+        service.update_category(999, name="Missing", nature="need")
+
+    with pytest.raises(ValueError, match="positive integer"):
+        service.update_category(
+            snacks.id,
+            name="Snacks",
+            nature="want",
+            parent_id=True,
+        )
+
+    with pytest.raises(ValueError, match="nature"):
+        service.update_category(snacks.id, name="Snacks", nature="optional")
+
+    original = service.get_category(snacks.id)
+    assert original.name == "Snacks"
+    assert original.parent_id == travel.id
+    assert original.nature == "want"
+
+
+def test_delete_category_removes_unused_category(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    category = service.create_category(name="Hobbies", nature="want")
+    assert category.id is not None
+
+    service.delete_category(category.id)
+
+    with pytest.raises(CategoryNotFoundError):
+        service.get_category(category.id)
+
+
+def test_delete_category_rejects_missing_category(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+
+    with pytest.raises(CategoryNotFoundError):
+        service.delete_category(999)
+
+    with pytest.raises(ValueError, match="positive integer"):
+        service.delete_category(0)
+
+
+def test_delete_category_refuses_parent_with_children(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    food = service.create_category(name="Food", nature="need")
+    groceries = service.create_category(
+        name="Groceries",
+        nature="need",
+        parent_id=food.id,
+    )
+    assert food.id is not None
+
+    with pytest.raises(ValueError, match="child categories"):
+        service.delete_category(food.id)
+
+    assert service.get_category(food.id) == food
+    assert service.get_category(groceries.id or 0) == groceries
+
+
+def test_delete_category_refuses_category_used_by_transaction(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    category = service.create_category(name="Groceries", nature="need")
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    connection.execute(
+        """
+        INSERT INTO transactions (
+            account_id, category_id, type, amount_paise, occurred_on
+        )
+        VALUES (?, ?, 'expense', 5000, '2026-12-24')
+        """,
+        (account_id, category.id),
+    )
+    connection.commit()
+
+    with pytest.raises(ValueError, match="transactions"):
+        service.delete_category(category.id or 0)
+
+    assert service.get_category(category.id or 0) == category
+
+
+def test_delete_category_refuses_category_used_by_budget(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    category = service.create_category(name="Groceries", nature="need")
+    connection.execute(
+        """
+        INSERT INTO budgets (month, category_id, amount_paise)
+        VALUES ('2026-12', ?, 50000)
+        """,
+        (category.id,),
+    )
+    connection.commit()
+
+    with pytest.raises(ValueError, match="budgets"):
+        service.delete_category(category.id or 0)
+
+    assert service.get_category(category.id or 0) == category

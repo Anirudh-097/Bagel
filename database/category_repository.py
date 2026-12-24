@@ -95,6 +95,81 @@ def insert_category(
     return int(cursor.lastrowid)
 
 
+def update_category(
+    connection: sqlite3.Connection,
+    category: Category,
+) -> bool:
+    """Update an existing category and report whether a row was changed."""
+    if category.id is None:
+        raise ValueError("Cannot update a category without an id.")
+    cursor = connection.execute(
+        """
+        UPDATE categories
+        SET name = ?,
+            parent_id = ?,
+            nature = ?,
+            is_archived = ?
+        WHERE id = ?
+        """,
+        (
+            category.name,
+            category.parent_id,
+            category.nature,
+            int(category.is_archived),
+            category.id,
+        ),
+    )
+    return cursor.rowcount > 0
+
+
+def delete_category(
+    connection: sqlite3.Connection,
+    category_id: int,
+) -> bool:
+    """Delete a category by identifier and report whether a row was removed."""
+    cursor = connection.execute(
+        "DELETE FROM categories WHERE id = ?",
+        (category_id,),
+    )
+    return cursor.rowcount > 0
+
+
+def category_has_children(
+    connection: sqlite3.Connection,
+    category_id: int,
+) -> bool:
+    """Return whether another category uses this category as its parent."""
+    row = connection.execute(
+        "SELECT 1 FROM categories WHERE parent_id = ? LIMIT 1",
+        (category_id,),
+    ).fetchone()
+    return row is not None
+
+
+def count_category_transactions(
+    connection: sqlite3.Connection,
+    category_id: int,
+) -> int:
+    """Return how many transactions reference the category."""
+    row = connection.execute(
+        "SELECT COUNT(*) AS total FROM transactions WHERE category_id = ?",
+        (category_id,),
+    ).fetchone()
+    return int(row["total"])
+
+
+def count_category_budgets(
+    connection: sqlite3.Connection,
+    category_id: int,
+) -> int:
+    """Return how many budgets reference the category."""
+    row = connection.execute(
+        "SELECT COUNT(*) AS total FROM budgets WHERE category_id = ?",
+        (category_id,),
+    ).fetchone()
+    return int(row["total"])
+
+
 def list_categories(
     connection: sqlite3.Connection,
     *,

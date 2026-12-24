@@ -4,10 +4,15 @@ from dataclasses import replace
 import sqlite3
 
 from database.category_repository import (
+    category_has_children,
+    count_category_budgets,
+    count_category_transactions,
+    delete_category as delete_category_record,
     fetch_category,
     find_category_by_name,
     insert_category,
     list_categories as list_category_records,
+    update_category as update_category_record,
 )
 from models import NATURES, Category
 
@@ -40,20 +45,11 @@ class CategoryService:
         validated_nature = self._validate_nature(nature)
         parent = self._resolve_parent(parent_id)
         resolved_parent_id = parent.id if parent is not None else None
-        existing = find_category_by_name(
-            self._connection,
+        self._ensure_unique_name(
             cleaned_name,
-            resolved_parent_id,
+            parent,
+            category_id=None,
         )
-        if existing is not None:
-            if resolved_parent_id is None:
-                raise ValueError(
-                    f"Category '{cleaned_name}' already exists at the top level."
-                )
-            raise ValueError(
-                f"Category '{cleaned_name}' already exists under "
-                f"'{parent.name if parent is not None else ''}'."
-            )
 
         category = Category(
             id=None,
@@ -75,13 +71,98 @@ class CategoryService:
             )
         return category
 
+    def update_category(
+        self,
+        category_id: int,
+        *,
+        name: str,
+        nature: str,
+        parent_id: int | None = None,
+    ) -> Category:
+        """Validate and persist changes to an existing category."""
+        self._validate_category_id(category_id)
+        existing = fetch_category(self._connection, category_id)
+        if existing is None:
+            raise CategoryNotFoundError(
+                f"Category {category_id} does not exist."
+            )
+        cleaned_name = self._normalize_name(name)
+        validated_nature = self._validate_nature(nature)
+        parent = self._resolve_parent(parent_id, category_id=category_id)
+        self._ensure_unique_name(cleaned_name, parent, category_id=category_id)
+        updated = Category(
+            id=category_id,
+            name=cleaned_name,
+            nature=validated_nature,
+            parent_id=parent.id if parent is not None else None,
+            is_archived=existing.is_archived,
+        )
+        with self._connection:
+            if not update_category_record(self._connection, updated):
+                raise CategoryNotFoundError(
+                    f"Category {category_id} does not exist."
+                )
+        return updated
+
+    def delete_category(self, category_id: int) -> None:
+        """Delete an unused category, refusing to break hierarchy or reports."""
+        self._validate_category_id(category_id)
+        with self._connection:
+            if fetch_category(self._connection, category_id) is None:
+                raise CategoryNotFoundError(
+                    f"Category {category_id} does not exist."
+                )
+            if category_has_children(self._connection, category_id):
+                raise ValueError(
+                    "Cannot delete a category while it has child categories."
+                )
+            if count_category_transactions(self._connection, category_id) > 0:
+                raise ValueError(
+                    "Cannot delete a category that is referenced by transactions."
+                )
+            if count_category_budgets(self._connection, category_id) > 0:
+                raise ValueError(
+                    "Cannot delete a category that is referenced by budgets."
+                )
+            if not delete_category_record(self._connection, category_id):
+                raise CategoryNotFoundError(
+                    f"Category {category_id} does not exist."
+                )
+
     def list_categories(self, *, nature: str | None = None) -> list[Category]:
         """Return active categories, optionally filtered by nature."""
         if nature is not None:
             self._validate_nature(nature)
         return list_category_records(self._connection, nature=nature)
 
-    def _resolve_parent(self, parent_id: int | None) -> Category | None:
+    def _ensure_unique_name(
+        self,
+        name: str,
+        parent: Category | None,
+        *,
+        category_id: int | None,
+    ) -> None:
+        existing = find_category_by_name(
+            self._connection,
+            name,
+            parent.id if parent is not None else None,
+        )
+        if existing is None or existing.id == category_id:
+            return
+        if parent is None:
+            raise ValueError(
+                f"Category '{name}' already exists at the top level."
+            )
+        raise ValueError(
+            f"Category '{name}' already exists under '{parent.name}'."
+        )
+
+    def _resolve_parent(
+        self,
+        parent_id: int | None,
+        *,
+        category_id: int | None = None,
+    ) -> Category | None:
         if parent_id is None:
             return None
         if (
@@ -95,6 +176,21 @@ class CategoryService:
             raise ValueError("Parent category does not exist.")
         if parent.is_archived:
             raise ValueError("Parent category is archived.")
+        if category_id is not None:
+            current: Category | None = parent
+            visited: set[int] = set()
+            while current is not None and current.id is not None:
+                if current.id == category_id:
+                    raise ValueError(
+                        "A category cannot be moved under itself or one of its "
+                        "descendants."
+                    )
+                if current.id in visited:
+                    break
+                visited.add(current.id)
+                if current.parent_id is None:
+                    break
+                current = fetch_category(self._connection, current.parent_id)
         return parent
 
     @staticmethod
