@@ -1,0 +1,7 @@
+[project]
+name = "bagel"
+version = "0.1.0"
+description = "A local-first terminal expense tracker."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
