@@ -306,7 +306,7 @@ dependencies, launch the app and run the tests.
 -   [x] Add a small seed script for default categories and a starter
     account.\
     Commit: `feat(db): seed default account and categories`
--   [ ] Define transaction, account, category and budget domain models.\
+-   [x] Define transaction, account, category and budget domain models.\
     Commit: `feat(models): define core finance models`
 -   [ ] Add tests for schema creation, constraints and database setup.\
     Commit: `test(db): cover schema and constraints`
