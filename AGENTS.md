@@ -294,21 +294,21 @@ dependencies, launch the app and run the tests.
 
 **Outcome:** Reliable persistence and clearly defined domain concepts.
 
--   [ ] Design the initial SQLite schema for accounts, categories,
+-   [x] Design the initial SQLite schema for accounts, categories,
     transactions, budgets and settings.\
     Commit: `feat(db): add initial SQLite schema`
--   [ ] Implement database connection creation and configuration.\
+-   [x] Implement database connection creation and configuration.\
     Commit: `feat(db): add SQLite connection helper`
--   [ ] Enable foreign-key enforcement and use parameterised SQL.\
+-   [x] Enable foreign-key enforcement and use parameterised SQL.\
     Commit: `fix(db): enforce foreign key constraints`
--   [ ] Add schema initialisation for a fresh database.\
+-   [x] Add schema initialisation for a fresh database.\
     Commit: `feat(db): initialise database schema`
--   [ ] Add a small seed script for default categories and a starter
+-   [x] Add a small seed script for default categories and a starter
     account.\
     Commit: `feat(db): seed default account and categories`
--   [ ] Define transaction, account, category and budget domain models.\
+-   [x] Define transaction, account, category and budget domain models.\
     Commit: `feat(models): define core finance models`
--   [ ] Add tests for schema creation, constraints and database setup.\
+-   [x] Add tests for schema creation, constraints and database setup.\
     Commit: `test(db): cover schema and constraints`
 
 **Done when:** The app can create a fresh database, seed defaults and
