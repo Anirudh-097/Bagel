@@ -294,7 +294,7 @@ dependencies, launch the app and run the tests.
 
 **Outcome:** Reliable persistence and clearly defined domain concepts.
 
--   [ ] Design the initial SQLite schema for accounts, categories,
+-   [x] Design the initial SQLite schema for accounts, categories,
     transactions, budgets and settings.\
     Commit: `feat(db): add initial SQLite schema`
 -   [ ] Implement database connection creation and configuration.\
