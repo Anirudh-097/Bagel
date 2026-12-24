@@ -276,7 +276,7 @@ tested.
     Commit: `chore(deps): add Textual Rich and pytest`
 -   [x] Add a minimal application entry point that starts successfully.\
     Commit: `feat(app): add minimal application entry point`
--   [ ] Add `.gitignore` for virtual environments, caches, local
+-   [x] Add `.gitignore` for virtual environments, caches, local
     databases and secrets.\
     Commit: `chore(git): ignore generated and local files`
 -   [ ] Add a README with project purpose, installation and run
