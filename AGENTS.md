@@ -323,7 +323,7 @@ language.
 
 -   [x] Create the main Textual application class.\
     Commit: `feat(ui): create Textual application shell`
--   [ ] Add the header, footer and application title.\
+-   [x] Add the header, footer and application title.\
     Commit: `feat(ui): add application header and footer`
 -   [ ] Add primary navigation for Dashboard, Transactions, Budgets and
     Categories.\
