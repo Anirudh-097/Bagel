@@ -12,6 +12,7 @@ from database.category_repository import (
     find_category_by_name,
     insert_category,
     list_categories as list_category_records,
+    list_child_category_ids,
     update_category as update_category_record,
 )
 from models import NATURES, Category
@@ -134,6 +135,66 @@ class CategoryService:
         if nature is not None:
             self._validate_nature(nature)
         return list_category_records(self._connection, nature=nature)
+
+    def list_category_tree(self) -> list[tuple[Category, int]]:
+        """Return active categories in depth-first tree order with depths."""
+        categories = self.list_categories()
+        active_ids = {
+            category.id for category in categories if category.id is not None
+        }
+        children: dict[int | None, list[Category]] = {}
+        for category in categories:
+            parent_key = (
+                category.parent_id
+                if category.parent_id in active_ids
+                else None
+            )
+            children.setdefault(parent_key, []).append(category)
+
+        tree: list[tuple[Category, int]] = []
+        visited: set[int] = set()
+
+        def append_branch(parent_id: int | None, depth: int) -> None:
+            for category in children.get(parent_id, []):
+                if category.id is None or category.id in visited:
+                    continue
+                visited.add(category.id)
+                tree.append((category, depth))
+                append_branch(category.id, depth + 1)
+
+        append_branch(None, 0)
+        for category in categories:
+            if category.id is not None and category.id not in visited:
+                visited.add(category.id)
+                tree.append((category, 0))
+                append_branch(category.id, 1)
+        return tree
+
+    def list_parent_options(self, category_id: int | None = None) -> list[Category]:
+        """Return categories that can be chosen as a parent in tree order."""
+        excluded: set[int] = set()
+        if category_id is not None:
+            self.get_category(category_id)
+            excluded = {category_id} | self._descendant_ids(category_id)
+        return [
+            category
+            for category, _ in self.list_category_tree()
+            if category.id not in excluded
+        ]
+
+    def _descendant_ids(self, category_id: int) -> set[int]:
+        descendants: set[int] = set()
+        pending = [category_id]
+        while pending:
+            parent_id = pending.pop()
+            for child_id in list_child_category_ids(
+                self._connection,
+                parent_id,
+            ):
+                if child_id not in descendants:
+                    descendants.add(child_id)
+                    pending.append(child_id)
+        return descendants
 
     def _ensure_unique_name(
         self,

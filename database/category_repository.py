@@ -170,6 +170,18 @@ def count_category_budgets(
     return int(row["total"])
 
 
+def list_child_category_ids(
+    connection: sqlite3.Connection,
+    parent_id: int,
+) -> list[int]:
+    """Return identifiers of categories whose parent is the given category."""
+    rows = connection.execute(
+        "SELECT id FROM categories WHERE parent_id = ? ORDER BY id",
+        (parent_id,),
+    ).fetchall()
+    return [int(row["id"]) for row in rows]
+
+
 def list_categories(
     connection: sqlite3.Connection,
     *,

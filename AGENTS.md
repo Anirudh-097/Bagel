@@ -384,7 +384,7 @@ categories.
     Commit: `feat(categories): classify category nature`
 -   [x] Add category editing and safe deletion rules.\
     Commit: `feat(categories): edit and delete categories safely`
--   [ ] Display the category hierarchy in the Categories screen.\
+-   [x] Display the category hierarchy in the Categories screen.\
     Commit: `feat(ui): display category tree`
 -   [ ] Populate a useful starter category set.\
     Commit: `feat(categories): add default category catalogue`
