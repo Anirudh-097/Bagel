@@ -386,7 +386,7 @@ categories.
     Commit: `feat(categories): edit and delete categories safely`
 -   [x] Display the category hierarchy in the Categories screen.\
     Commit: `feat(ui): display category tree`
--   [ ] Populate a useful starter category set.\
+-   [x] Populate a useful starter category set.\
     Commit: `feat(categories): add default category catalogue`
 -   [ ] Test hierarchy validation and category deletion behaviour.\
     Commit: `test(categories): cover hierarchy and validation`

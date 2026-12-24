@@ -122,8 +122,12 @@ uv run pytest
 ## Database
 
 Bagel creates and seeds `data/bagel.db` automatically when the application
-starts, including the starter Cash account and default categories. Database
-files live in `data/` and are ignored by Git.
+starts. This includes the starter Cash account and a default category tree
+grouped into Housing (`must`), Daily Living (`need`) and Lifestyle (`want`),
+with common categories such as Rent, Groceries, Public Transport and
+Entertainment. Categories seeded as flat defaults by earlier versions are
+attached under their new parent groups without losing their identifiers or
+user edits. Database files live in `data/` and are ignored by Git.
 
 To create and seed the default database without launching the interface, run:
 
