@@ -321,20 +321,20 @@ persist valid records while rejecting invalid data.
 **Outcome:** A navigable Textual shell with a consistent visual
 language.
 
--   [ ] Create the main Textual application class.\
+-   [x] Create the main Textual application class.\
     Commit: `feat(ui): create Textual application shell`
--   [ ] Add the header, footer and application title.\
+-   [x] Add the header, footer and application title.\
     Commit: `feat(ui): add application header and footer`
--   [ ] Add primary navigation for Dashboard, Transactions, Budgets and
+-   [x] Add primary navigation for Dashboard, Transactions, Budgets and
     Categories.\
     Commit: `feat(ui): add primary screen navigation`
--   [ ] Add placeholder screens with consistent panel styling.\
+-   [x] Add placeholder screens with consistent panel styling.\
     Commit: `feat(ui): add placeholder screens`
--   [ ] Define keyboard bindings for navigation, help and quit.\
+-   [x] Define keyboard bindings for navigation, help and quit.\
     Commit: `feat(ui): add keyboard navigation bindings`
--   [ ] Add the initial dark theme and reusable CSS styles.\
+-   [x] Add the initial dark theme and reusable CSS styles.\
     Commit: `style(ui): define initial dark terminal theme`
--   [ ] Add a help view listing supported shortcuts.\
+-   [x] Add a help view listing supported shortcuts.\
     Commit: `feat(ui): add keyboard shortcut help`
 
 **Done when:** All primary screens can be opened using the keyboard and

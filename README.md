@@ -69,11 +69,19 @@ Or, with the virtual environment activated:
 python main.py
 ```
 
-You should see the startup message:
+This launches the Bagel terminal interface.
 
-```text
-Bagel - local-first expense tracker
-```
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `1` | Open Dashboard |
+| `2` | Open Transactions |
+| `3` | Open Budgets |
+| `4` | Open Categories |
+| `?` | Open or close the help view |
+| `Esc` | Close the help view |
+| `q` | Quit Bagel |
 
 ## Running tests
 

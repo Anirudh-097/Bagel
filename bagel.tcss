@@ -1,0 +1,80 @@
+/* Bagel terminal theme and reusable styles. */
+
+Screen {
+    background: $background;
+    color: $foreground;
+}
+
+Header {
+    background: $surface;
+    color: $foreground;
+}
+
+Footer {
+    background: $surface;
+    color: $foreground;
+}
+
+#primary-navigation {
+    height: 3;
+    padding: 0 1;
+    background: $surface;
+    align: left middle;
+}
+
+.nav-button {
+    height: 3;
+    min-width: 13;
+    margin: 0 1 0 0;
+    border: tall $surface;
+    background: $panel;
+    color: $foreground;
+}
+
+.nav-button:focus {
+    border: tall $accent;
+}
+
+.nav-button-active {
+    border: tall $primary;
+    background: $primary;
+    color: #ffffff;
+    text-style: bold;
+}
+
+#screen-content {
+    padding: 1 2;
+    height: 1fr;
+}
+
+.panel {
+    border: round $primary;
+    background: $panel;
+    color: $foreground;
+    padding: 1 2;
+    height: 1fr;
+}
+
+.panel-title {
+    color: $accent;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.panel-description {
+    color: $foreground;
+}
+
+.panel-hint {
+    color: #94a3b8;
+    margin-top: 1;
+}
+
+.help-panel {
+    height: 1fr;
+}
+
+.shortcut-list {
+    margin-top: 1;
+    color: $foreground;
+}
