@@ -22,6 +22,9 @@ def test_app_starts_on_dashboard() -> None:
             assert app.sub_title == "Local-first expense tracker"
             assert app.theme == "bagel-dark"
             assert app.screen.query_one(Header) is not None
+            clock = app.screen.query_one("#bagel-clock")
+            assert len(str(clock.render())) == 8
+            assert str(clock.render()).count(":") == 2
             assert app.screen.query_one(Footer) is not None
             assert isinstance(app.screen, DashboardScreen)
             assert app.screen.query_one("#primary-navigation") is not None

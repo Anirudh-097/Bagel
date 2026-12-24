@@ -3,8 +3,9 @@
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header
+from textual.widgets import Button, Footer
 
+from widgets.header import BagelHeader
 from widgets.navigation import NavigationBar
 
 
@@ -15,7 +16,7 @@ class BaseScreen(Screen):
     SCREEN_TITLE: str = ""
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
+        yield BagelHeader()
         yield NavigationBar(active=self.SCREEN_ID, id="primary-navigation")
         with Vertical(id="screen-content"):
             yield from self.compose_content()
