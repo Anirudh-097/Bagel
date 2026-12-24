@@ -81,6 +81,15 @@ Bagel - local-first expense tracker
 uv run pytest
 ```
 
+## Database
+
+Database files live in `data/` and are ignored by Git. Create and seed the
+default account and categories with:
+
+```bash
+uv run python -m database.seed
+```
+
 ## Project structure
 
 ```text

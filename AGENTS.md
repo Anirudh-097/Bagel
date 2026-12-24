@@ -303,7 +303,7 @@ dependencies, launch the app and run the tests.
     Commit: `fix(db): enforce foreign key constraints`
 -   [x] Add schema initialisation for a fresh database.\
     Commit: `feat(db): initialise database schema`
--   [ ] Add a small seed script for default categories and a starter
+-   [x] Add a small seed script for default categories and a starter
     account.\
     Commit: `feat(db): seed default account and categories`
 -   [ ] Define transaction, account, category and budget domain models.\
