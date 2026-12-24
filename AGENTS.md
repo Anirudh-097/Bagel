@@ -267,22 +267,22 @@ for each task.
 **Outcome:** A clean Python project that can be installed, run and
 tested.
 
--   [ ] Create the repository and initial directory structure.\
+-   [x] Create the repository and initial directory structure.\
     Commit: `chore(setup): initialise project structure`
--   [ ] Create and document the virtual environment setup.\
+-   [x] Create and document the virtual environment setup.\
     Commit: `docs(setup): document virtual environment setup`
--   [ ] Add `requirements.txt` or project dependencies in
+-   [x] Add `requirements.txt` or project dependencies in
     `pyproject.toml`.\
     Commit: `chore(deps): add Textual Rich and pytest`
--   [ ] Add a minimal application entry point that starts successfully.\
+-   [x] Add a minimal application entry point that starts successfully.\
     Commit: `feat(app): add minimal application entry point`
--   [ ] Add `.gitignore` for virtual environments, caches, local
+-   [x] Add `.gitignore` for virtual environments, caches, local
     databases and secrets.\
     Commit: `chore(git): ignore generated and local files`
--   [ ] Add a README with project purpose, installation and run
+-   [x] Add a README with project purpose, installation and run
     instructions.\
     Commit: `docs(readme): add project overview and setup guide`
--   [ ] Configure basic pytest discovery and add a smoke test.\
+-   [x] Configure basic pytest discovery and add a smoke test.\
     Commit: `test(setup): add application smoke test`
 
 **Done when:** A new developer can follow the README, install
