@@ -1,7 +1,11 @@
 """Application entry point for Bagel."""
 
-from textual.app import App, ComposeResult
-from textual.widgets import Footer, Header, Static
+from textual.app import App
+
+from screens.budgets import BudgetsScreen
+from screens.categories import CategoriesScreen
+from screens.dashboard import DashboardScreen
+from screens.transactions import TransactionsScreen
 
 
 class BagelApp(App[None]):
@@ -10,10 +14,21 @@ class BagelApp(App[None]):
     TITLE = "Bagel"
     SUB_TITLE = "Local-first expense tracker"
 
-    def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
-        yield Static("Bagel - local-first expense tracker", id="welcome")
-        yield Footer()
+    SCREENS = {
+        "dashboard": DashboardScreen,
+        "transactions": TransactionsScreen,
+        "budgets": BudgetsScreen,
+        "categories": CategoriesScreen,
+    }
+
+    def on_mount(self) -> None:
+        self.push_screen("dashboard")
+
+    def show_screen(self, screen_id: str) -> None:
+        """Switch to a primary screen by identifier."""
+        if getattr(self.screen, "SCREEN_ID", None) == screen_id:
+            return
+        self.switch_screen(screen_id)
 
 
 def main() -> None:

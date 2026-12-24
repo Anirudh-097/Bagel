@@ -325,7 +325,7 @@ language.
     Commit: `feat(ui): create Textual application shell`
 -   [x] Add the header, footer and application title.\
     Commit: `feat(ui): add application header and footer`
--   [ ] Add primary navigation for Dashboard, Transactions, Budgets and
+-   [x] Add primary navigation for Dashboard, Transactions, Budgets and
     Categories.\
     Commit: `feat(ui): add primary screen navigation`
 -   [ ] Add placeholder screens with consistent panel styling.\
