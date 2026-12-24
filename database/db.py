@@ -1,0 +1,24 @@
+"""SQLite connection helpers for Bagel."""
+
+from pathlib import Path
+import sqlite3
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "bagel.db"
+IN_MEMORY_DB = ":memory:"
+
+
+def get_connection(db_path: str | Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    """Create a configured SQLite connection.
+
+    Parent directories for file-backed databases are created automatically.
+    """
+    if str(db_path) == IN_MEMORY_DB:
+        connection = sqlite3.connect(IN_MEMORY_DB)
+    else:
+        path = Path(db_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(path)
+
+    connection.row_factory = sqlite3.Row
+    return connection

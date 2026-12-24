@@ -297,7 +297,7 @@ dependencies, launch the app and run the tests.
 -   [x] Design the initial SQLite schema for accounts, categories,
     transactions, budgets and settings.\
     Commit: `feat(db): add initial SQLite schema`
--   [ ] Implement database connection creation and configuration.\
+-   [x] Implement database connection creation and configuration.\
     Commit: `feat(db): add SQLite connection helper`
 -   [ ] Enable foreign-key enforcement and use parameterised SQL.\
     Commit: `fix(db): enforce foreign key constraints`
