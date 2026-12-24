@@ -346,7 +346,7 @@ the app remains usable at a typical terminal size.
 
 **Outcome:** Users can create and manage income and expense records.
 
--   [ ] Implement transaction creation in the service layer.\
+-   [x] Implement transaction creation in the service layer.\
     Commit: `feat(transactions): add transaction creation service`
 -   [ ] Validate positive paise amounts, dates, type and required
     category.\
