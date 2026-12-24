@@ -380,7 +380,7 @@ categories.
     Commit: `feat(categories): create categories`
 -   [x] Add parent-child category relationships.\
     Commit: `feat(categories): support nested categories`
--   [ ] Add `must`, `need` and `want` nature classification.\
+-   [x] Add `must`, `need` and `want` nature classification.\
     Commit: `feat(categories): classify category nature`
 -   [ ] Add category editing and safe deletion rules.\
     Commit: `feat(categories): edit and delete categories safely`

@@ -11,6 +11,12 @@ from database.category_repository import (
 )
 from models import NATURES, Category
 
+NATURE_LABELS: dict[str, str] = {
+    "must": "Must",
+    "need": "Need",
+    "want": "Want",
+}
+
 
 class CategoryNotFoundError(LookupError):
     """Raised when a category identifier does not match a stored record."""
@@ -69,9 +75,11 @@ class CategoryService:
             )
         return category
 
-    def list_categories(self) -> list[Category]:
-        """Return active categories ordered by name."""
-        return list_category_records(self._connection)
+    def list_categories(self, *, nature: str | None = None) -> list[Category]:
+        """Return active categories, optionally filtered by nature."""
+        if nature is not None:
+            self._validate_nature(nature)
+        return list_category_records(self._connection, nature=nature)
 
     def _resolve_parent(self, parent_id: int | None) -> Category | None:
         if parent_id is None:

@@ -95,14 +95,24 @@ def insert_category(
     return int(cursor.lastrowid)
 
 
-def list_categories(connection: sqlite3.Connection) -> list[Category]:
-    """Return active categories ordered by name."""
+def list_categories(
+    connection: sqlite3.Connection,
+    *,
+    nature: str | None = None,
+) -> list[Category]:
+    """Return active categories ordered by name, optionally filtered by nature."""
+    parameters: list[object] = []
+    nature_clause = ""
+    if nature is not None:
+        nature_clause = " AND nature = ?"
+        parameters.append(nature)
     rows = connection.execute(
-        """
+        f"""
         SELECT id, name, nature, parent_id, is_archived
         FROM categories
-        WHERE is_archived = 0
+        WHERE is_archived = 0{nature_clause}
         ORDER BY name COLLATE NOCASE, id
-        """
+        """,
+        parameters,
     ).fetchall()
     return [_row_to_category(row) for row in rows]

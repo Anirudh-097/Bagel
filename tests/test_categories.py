@@ -4,7 +4,11 @@ import sqlite3
 
 import pytest
 
-from services.category_service import CategoryNotFoundError, CategoryService
+from services.category_service import (
+    NATURE_LABELS,
+    CategoryNotFoundError,
+    CategoryService,
+)
 
 
 def test_create_category_persists_top_level_category(
@@ -166,3 +170,42 @@ def test_get_category_rejects_missing_record(
 
     with pytest.raises(CategoryNotFoundError, match="does not exist"):
         service.get_category(999)
+
+
+def test_categories_can_be_classified_and_filtered_by_nature(
+    connection: sqlite3.Connection,
+) -> None:
+    service = CategoryService(connection)
+    rent = service.create_category(name="Rent", nature="must")
+    groceries = service.create_category(name="Groceries", nature="need")
+    cinema = service.create_category(name="Cinema", nature="want")
+    snacks = service.create_category(
+        name="Snacks",
+        nature="want",
+        parent_id=groceries.id,
+    )
+
+    assert {category.id for category in service.list_categories(nature="must")} == {
+        rent.id
+    }
+    assert {category.id for category in service.list_categories(nature="need")} == {
+        groceries.id
+    }
+    assert {category.id for category in service.list_categories(nature="want")} == {
+        cinema.id,
+        snacks.id,
+    }
+    assert service.get_category(snacks.id or 0).nature == "want"
+    assert NATURE_LABELS == {"must": "Must", "need": "Need", "want": "Want"}
+
+
+@pytest.mark.parametrize("nature", ["optional", "", "WANT"])
+def test_list_categories_rejects_invalid_nature_filter(
+    connection: sqlite3.Connection,
+    nature: str,
+) -> None:
+    service = CategoryService(connection)
+    service.create_category(name="Groceries", nature="need")
+
+    with pytest.raises(ValueError, match="nature"):
+        service.list_categories(nature=nature)
