@@ -69,3 +69,12 @@ Footer {
     color: #94a3b8;
     margin-top: 1;
 }
+
+.help-panel {
+    height: 1fr;
+}
+
+.shortcut-list {
+    margin-top: 1;
+    color: $foreground;
+}

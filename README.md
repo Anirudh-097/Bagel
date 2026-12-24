@@ -71,6 +71,18 @@ python main.py
 
 This launches the Bagel terminal interface.
 
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `1` | Open Dashboard |
+| `2` | Open Transactions |
+| `3` | Open Budgets |
+| `4` | Open Categories |
+| `?` | Open or close the help view |
+| `Esc` | Close the help view |
+| `q` | Quit Bagel |
+
 ## Running tests
 
 ```bash

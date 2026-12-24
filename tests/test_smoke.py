@@ -8,6 +8,7 @@ from main import BagelApp
 from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
+from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
 from widgets.placeholder_panel import PlaceholderPanel
 
@@ -63,5 +64,39 @@ def test_keyboard_navigation_switches_primary_screens() -> None:
                 await pilot.pause()
                 assert isinstance(app.screen, screen_type)
                 assert app.screen.query_one(PlaceholderPanel) is not None
+
+    asyncio.run(run_app())
+
+
+def test_help_view_lists_shortcuts_and_closes() -> None:
+    async def run_app() -> None:
+        app = BagelApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("?")
+            await pilot.pause()
+            assert isinstance(app.screen, HelpScreen)
+
+            shortcut_text = str(app.screen.query_one(".shortcut-list").render())
+            for expected in (
+                "Dashboard",
+                "Transactions",
+                "Budgets",
+                "Categories",
+                "Open or close this help view",
+                "Quit Bagel",
+            ):
+                assert expected in shortcut_text
+
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, DashboardScreen)
+
+            await pilot.press("?")
+            await pilot.pause()
+            assert isinstance(app.screen, HelpScreen)
+            await pilot.press("?")
+            await pilot.pause()
+            assert isinstance(app.screen, DashboardScreen)
 
     asyncio.run(run_app())

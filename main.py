@@ -7,6 +7,7 @@ from textual.theme import Theme
 from screens.budgets import BudgetsScreen
 from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
+from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
 
 BAGEL_DARK_THEME = Theme(
@@ -51,12 +52,14 @@ class BagelApp(App[None]):
         "transactions": TransactionsScreen,
         "budgets": BudgetsScreen,
         "categories": CategoriesScreen,
+        "help": HelpScreen,
     }
 
     def __init__(self) -> None:
         super().__init__()
         self.register_theme(BAGEL_DARK_THEME)
         self.theme = BAGEL_DARK_THEME.name
+        self._previous_screen_id = "dashboard"
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")
@@ -67,7 +70,17 @@ class BagelApp(App[None]):
 
     def action_show_help(self) -> None:
         """Open the keyboard shortcut help view."""
-        self.notify("Help view is coming soon.")
+        if isinstance(self.screen, HelpScreen):
+            return
+        current_id = getattr(self.screen, "SCREEN_ID", None)
+        if current_id in self.SCREENS and current_id != "help":
+            self._previous_screen_id = current_id
+        self.switch_screen("help")
+
+    def action_dismiss_help(self) -> None:
+        """Return from the help view to the previous primary screen."""
+        if isinstance(self.screen, HelpScreen):
+            self.switch_screen(self._previous_screen_id)
 
     def show_screen(self, screen_id: str) -> None:
         """Switch to a primary screen by identifier."""

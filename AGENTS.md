@@ -334,7 +334,7 @@ language.
     Commit: `feat(ui): add keyboard navigation bindings`
 -   [x] Add the initial dark theme and reusable CSS styles.\
     Commit: `style(ui): define initial dark terminal theme`
--   [ ] Add a help view listing supported shortcuts.\
+-   [x] Add a help view listing supported shortcuts.\
     Commit: `feat(ui): add keyboard shortcut help`
 
 **Done when:** All primary screens can be opened using the keyboard and
