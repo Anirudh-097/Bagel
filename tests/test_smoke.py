@@ -102,6 +102,7 @@ def test_help_view_lists_shortcuts_and_closes() -> None:
                 "Delete selected transaction",
                 "category",
                 "budget",
+                "savings target",
                 "Open or close this help view",
                 "Quit Bagel",
             ):

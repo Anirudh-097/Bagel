@@ -411,7 +411,7 @@ progress.
     Commit: `feat(budgets): calculate remaining budget`
 -   [x] Add budget progress bars and warning states.\
     Commit: `feat(ui): display budget progress`
--   [ ] Add savings target configuration without treating savings as an
+-   [x] Add savings target configuration without treating savings as an
     expense.\
     Commit: `feat(budgets): add savings target`
 -   [ ] Add optional percentage-based allocation after fixed budgets

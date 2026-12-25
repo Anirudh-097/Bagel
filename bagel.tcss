@@ -171,6 +171,21 @@ BudgetFormScreen {
     height: 1fr;
 }
 
+#savings-bar {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.savings-summary {
+    width: 1fr;
+    height: 1;
+    color: $accent;
+}
+
+#savings-bar Button {
+    margin-left: 1;
+}
+
 #transactions-toolbar {
     height: 1;
     margin-bottom: 1;

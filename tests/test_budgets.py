@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 
 import pytest
-from textual.widgets import DataTable, Input, Select, Static
+from textual.widgets import Button, DataTable, Input, Select, Static
 
 from database.budget_repository import insert_budget
 from main import BagelApp
@@ -839,3 +839,176 @@ def test_budget_changes_persist_across_app_restarts(tmp_path: Path) -> None:
 
     asyncio.run(create_session())
     asyncio.run(verify_session())
+
+
+def test_savings_target_is_tracked_separately_from_spending(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    service = BudgetService(connection)
+    budget = service.create_budget(
+        month="2026-12",
+        category_id=groceries_id,
+        amount_paise=100000,
+    )
+    assert budget.id is not None
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=40000,
+        occurred_on="2026-12-04",
+        category_id=groceries_id,
+    )
+    connection.commit()
+
+    target = service.set_savings_target(
+        month="2026-12",
+        amount_paise=150000,
+    )
+    assert target.id is not None
+    assert target.kind == "savings"
+    assert target.category_id is None
+    assert target.include_descendants is False
+    assert service.get_savings_target("2026-12") == target
+    assert service.get_savings_target("2026-11") is None
+
+    progress = service.list_budget_progress("2026-12")
+    assert len(progress) == 1
+    assert progress[0].budget.id == budget.id
+    assert progress[0].limit_paise == 100000
+    assert progress[0].spent_paise == 40000
+    assert progress[0].remaining_paise == 60000
+    assert progress[0].status == "under"
+    assert {item.kind for item in service.list_budgets(month="2026-12")} == {
+        "spending",
+        "savings",
+    }
+
+    with pytest.raises(ValueError, match="not spending budgets"):
+        service.calculate_budget_spending(target.id)
+    with pytest.raises(ValueError, match="not spending budgets"):
+        service.get_budget_progress(target.id)
+    with pytest.raises(ValueError, match="positive integer"):
+        service.set_savings_target(month="2026-12", amount_paise=0)
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        service.set_savings_target(month="2026-13", amount_paise=1000)
+
+    replaced = service.set_savings_target(
+        month="2026-12",
+        amount_paise=175000,
+    )
+    assert replaced.id == target.id
+    assert replaced.amount_paise == 175000
+    assert len(service.list_budgets(month="2026-12", kind="savings")) == 1
+
+    moved = service.update_savings_target(
+        target.id,
+        month="2027-01",
+        amount_paise=200000,
+    )
+    assert moved.month == "2027-01"
+    assert service.get_savings_target("2026-12") is None
+    assert service.get_savings_target("2027-01") == moved
+    service.update_savings_target(
+        target.id,
+        month="2027-01",
+        amount_paise=210000,
+    )
+    service.set_savings_target(month="2027-02", amount_paise=50000)
+    with pytest.raises(ValueError, match="already exists"):
+        service.update_savings_target(
+            target.id,
+            month="2027-02",
+            amount_paise=60000,
+        )
+
+    service.delete_savings_target("2027-02")
+    assert service.get_savings_target("2027-02") is None
+    with pytest.raises(BudgetNotFoundError):
+        service.delete_savings_target("2027-02")
+
+
+def test_budgets_screen_configures_savings_target_separately() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            month = date.today().strftime("%Y-%m")
+            service = app.budget_service
+
+            await pilot.press("3")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, BudgetsScreen)
+            summary = screen.query_one("#savings-summary", Static)
+            assert "No savings target" in str(summary.render())
+            assert screen.query_one("#budget-savings-clear", Button).has_class(
+                "hidden"
+            )
+
+            await pilot.press("S")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            assert form.query_one("#budget-kind", Select).value == "savings"
+            assert form.query_one("#budget-category", Select).disabled is True
+            assert form.query_one("#budget-scope", Select).disabled is True
+            assert "not counted as spending" in str(
+                form.query_one("#budget-hint", Static).render()
+            )
+            form.query_one("#budget-amount", Input).value = "1000"
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            target = service.get_savings_target(month)
+            assert target is not None
+            assert target.id is not None
+            assert target.amount_paise == 100000
+            assert target.category_id is None
+            assert "₹1,000.00" in str(summary.render())
+            assert "not counted as spending" in str(summary.render())
+            assert screen.query_one("#budgets-table", DataTable).row_count == 0
+            assert not screen.query_one("#budget-savings-clear", Button).has_class(
+                "hidden"
+            )
+
+            await pilot.press("S")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            assert form.query_one("#budget-kind", Select).disabled is True
+            assert form.query_one("#budget-amount", Input).value == "1000.00"
+            form.query_one("#budget-amount", Input).value = "1250.75"
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            updated = service.get_savings_target(month)
+            assert updated is not None
+            assert updated.id == target.id
+            assert updated.amount_paise == 125075
+            assert "₹1,250.75" in str(summary.render())
+
+            await pilot.press("X")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            assert service.get_savings_target(month) is None
+            assert "No savings target" in str(summary.render())
+            assert screen.query_one("#budget-savings-clear", Button).has_class(
+                "hidden"
+            )
+
+    asyncio.run(run_app())

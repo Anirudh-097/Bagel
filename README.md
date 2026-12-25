@@ -101,6 +101,10 @@ Bagel creates and seeds its local database automatically on first launch.
    remaining amount.
 5. Select a budget and press `E` to edit it, or press `D` to delete it
    after confirming. Deleting a budget does not change transactions.
+6. Press `S` (or choose **Savings (S)**) to set or edit a savings target
+   for the selected month, and `X` (or **Clear target (X)**) to remove
+   it after confirming. Savings targets are tracked separately and are
+   never treated as spending or subtracted from account balances again.
 
 ## Using categories
 
@@ -127,6 +131,7 @@ Bagel creates and seeds its local database automatically on first launch.
 | `A` | Add a transaction (Transactions), category (Categories) or budget (Budgets) |
 | `E` | Edit the selected transaction, category or budget |
 | `D` | Delete the selected transaction, category or budget after confirmation |
+| `S` / `X` | Set or edit / clear the savings target on the Budgets screen |
 | `P` / `N` | Move to the previous / next month on the Budgets screen |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |

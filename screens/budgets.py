@@ -28,6 +28,8 @@ class BudgetsScreen(BaseScreen):
         Binding("A", "add_budget", "Add"),
         Binding("E", "edit_budget", "Edit"),
         Binding("D", "delete_budget", "Delete"),
+        Binding("S", "savings_target", "Savings"),
+        Binding("X", "clear_savings_target", "Clear savings"),
         Binding("p", "previous_month", "Prev month"),
         Binding("n", "next_month", "Next month"),
     ]
@@ -36,6 +38,7 @@ class BudgetsScreen(BaseScreen):
         super().__init__(*args, **kwargs)
         self._month = date.today().strftime("%Y-%m")
         self._progress: list[BudgetProgress] = []
+        self._savings_target: Budget | None = None
 
     def compose_content(self) -> ComposeResult:
         with Vertical(classes="panel budgets-panel"):
@@ -49,10 +52,23 @@ class BudgetsScreen(BaseScreen):
                 yield Button("Next (N) ›", id="budget-next-month", compact=True)
                 yield Button("+ Add (A)", id="budget-add", compact=True)
                 yield Button("Edit (E)", id="budget-edit", compact=True)
+                yield Button("Savings (S)", id="budget-savings", compact=True)
                 yield Button(
                     "Delete (D)",
                     id="budget-delete",
                     variant="error",
+                    compact=True,
+                )
+            with Horizontal(id="savings-bar"):
+                yield Static(
+                    "",
+                    id="savings-summary",
+                    classes="savings-summary",
+                )
+                yield Button(
+                    "Clear target (X)",
+                    id="budget-savings-clear",
+                    classes="hidden",
                     compact=True,
                 )
             yield Static(
@@ -99,6 +115,7 @@ class BudgetsScreen(BaseScreen):
         service = self._service
         try:
             progress_items = service.list_budget_progress(self._month)
+            savings_target = service.get_savings_target(self._month)
             category_names = {
                 category.id: category.name
                 for category in service.list_categories()
@@ -109,6 +126,21 @@ class BudgetsScreen(BaseScreen):
             return False
 
         self._progress = progress_items
+        self._savings_target = savings_target
+        savings_summary = self.query_one("#savings-summary", Static)
+        savings_clear = self.query_one("#budget-savings-clear", Button)
+        if savings_target is not None and savings_target.amount_paise is not None:
+            savings_summary.update(
+                f"Savings target: {format_paise(savings_target.amount_paise)} — "
+                "tracked separately and not counted as spending."
+            )
+            savings_clear.set_class(False, "hidden")
+        else:
+            savings_summary.update(
+                f"No savings target set for {self._month}. "
+                "Press S or choose Savings to set one."
+            )
+            savings_clear.set_class(True, "hidden")
         table = self.query_one("#budgets-table", DataTable)
         table.clear()
         for item in progress_items:
@@ -162,6 +194,12 @@ class BudgetsScreen(BaseScreen):
         elif button_id == "budget-delete":
             event.stop()
             self.action_delete_budget()
+        elif button_id == "budget-savings":
+            event.stop()
+            self.action_savings_target()
+        elif button_id == "budget-savings-clear":
+            event.stop()
+            self.action_clear_savings_target()
         elif button_id == "budget-prev-month":
             event.stop()
             self.action_previous_month()
@@ -186,6 +224,39 @@ class BudgetsScreen(BaseScreen):
         self._month = shift_month_key(self._month, 1)
         self._update_month_label()
         self._refresh_budgets()
+
+    def action_savings_target(self) -> None:
+        """Open the form to set or edit this month's savings target."""
+        self.app.push_screen(
+            BudgetFormScreen(
+                self._service,
+                month=self._month,
+                budget=self._savings_target,
+                initial_kind="savings",
+            ),
+            callback=self._after_savings_save,
+        )
+
+    def action_clear_savings_target(self) -> None:
+        """Ask for confirmation, then remove this month's savings target."""
+        if self._savings_target is None:
+            self.notify(
+                "No savings target is set for this month.",
+                severity="warning",
+            )
+            return
+        message = (
+            f"Delete the savings target for {self._month}? "
+            "Transactions and spending budgets are not changed."
+        )
+        self.app.push_screen(
+            ConfirmScreen(
+                "Delete savings target",
+                message,
+                confirm_label="Delete",
+            ),
+            callback=self._after_clear_savings,
+        )
 
     def action_add_budget(self) -> None:
         """Open the form for a new monthly spending budget."""
@@ -238,7 +309,10 @@ class BudgetsScreen(BaseScreen):
             self._month = budget.month
             self._update_month_label()
         self._refresh_budgets()
-        self.notify("Budget added.")
+        if budget.kind == "savings":
+            self.notify("Savings target saved.")
+        else:
+            self.notify("Budget added.")
 
     def _after_edit(self, budget: Budget | None) -> None:
         if budget is None:
@@ -247,7 +321,31 @@ class BudgetsScreen(BaseScreen):
             self._month = budget.month
             self._update_month_label()
         self._refresh_budgets()
-        self.notify("Budget updated.")
+        if budget.kind == "savings":
+            self.notify("Savings target updated.")
+        else:
+            self.notify("Budget updated.")
+
+    def _after_savings_save(self, budget: Budget | None) -> None:
+        if budget is None:
+            return
+        if budget.month != self._month:
+            self._month = budget.month
+            self._update_month_label()
+        self._refresh_budgets()
+        self.notify("Savings target saved.")
+
+    def _after_clear_savings(self, confirmed: bool | None) -> None:
+        if not confirmed:
+            return
+        try:
+            self._service.delete_savings_target(self._month)
+        except (BudgetNotFoundError, ValueError, sqlite3.Error) as exc:
+            self.notify(str(exc), severity="error")
+            self._refresh_budgets()
+            return
+        self._refresh_budgets()
+        self.notify("Savings target removed.")
 
     def _after_delete(
         self,

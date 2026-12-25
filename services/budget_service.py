@@ -8,6 +8,7 @@ from database.budget_repository import (
     fetch_budget,
     fetch_budgets,
     find_budget_for_category_month,
+    find_savings_budget_for_month,
     insert_budget,
     sum_expenses_in_period,
     update_budget as update_budget_record,
@@ -112,6 +113,89 @@ class BudgetService:
         with self._connection:
             if not delete_budget_record(self._connection, budget_id):
                 raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
+
+    def get_savings_target(self, month: str) -> Budget | None:
+        """Return the savings target for a month, or None when not set."""
+        validate_month_key(month)
+        return find_savings_budget_for_month(self._connection, month)
+
+    def set_savings_target(
+        self,
+        *,
+        month: str,
+        amount_paise: int,
+    ) -> Budget:
+        """Create or replace the savings target for a month.
+
+        Savings targets are budget targets tracked separately from spending;
+        they are never treated as expenses.
+        """
+        validate_month_key(month)
+        existing = find_savings_budget_for_month(self._connection, month)
+        if existing is not None:
+            if existing.id is None:
+                raise BudgetNotFoundError("Savings target has no identifier.")
+            return self.update_savings_target(
+                existing.id,
+                month=month,
+                amount_paise=amount_paise,
+            )
+        target = Budget(
+            id=None,
+            month=month,
+            amount_paise=amount_paise,
+            category_id=None,
+            kind="savings",
+            include_descendants=False,
+        )
+        with self._connection:
+            target_id = insert_budget(self._connection, target)
+        return replace(target, id=target_id)
+
+    def update_savings_target(
+        self,
+        budget_id: int,
+        *,
+        month: str,
+        amount_paise: int,
+    ) -> Budget:
+        """Validate and persist changes to an existing savings target."""
+        self._validate_budget_id(budget_id)
+        existing = self.get_budget(budget_id)
+        if existing.kind != "savings":
+            raise ValueError("Only savings targets can be edited with this form.")
+        validate_month_key(month)
+        other = find_savings_budget_for_month(self._connection, month)
+        if other is not None and other.id != budget_id:
+            raise ValueError(
+                "A savings target already exists for this month."
+            )
+        updated = Budget(
+            id=budget_id,
+            month=month,
+            amount_paise=amount_paise,
+            category_id=None,
+            kind="savings",
+            include_descendants=False,
+        )
+        with self._connection:
+            if not update_budget_record(self._connection, updated):
+                raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
+        return updated
+
+    def delete_savings_target(self, month: str) -> None:
+        """Remove the savings target for a month if one exists."""
+        validate_month_key(month)
+        target = find_savings_budget_for_month(self._connection, month)
+        if target is None or target.id is None:
+            raise BudgetNotFoundError(
+                f"No savings target is set for {month}."
+            )
+        with self._connection:
+            if not delete_budget_record(self._connection, target.id):
+                raise BudgetNotFoundError(
+                    f"No savings target is set for {month}."
+                )
 
     def calculate_period_spending(
         self,
