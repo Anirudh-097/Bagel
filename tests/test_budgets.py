@@ -234,3 +234,192 @@ def test_budget_slot_is_unique_per_category_and_month(
             category_id=category_ids["Travel"],
             amount_paise=1000,
         )
+
+
+def _insert_transaction(
+    connection: sqlite3.Connection,
+    *,
+    account_id: int,
+    transaction_type: str,
+    amount_paise: int,
+    occurred_on: str,
+    category_id: int | None = None,
+    transfer_account_id: int | None = None,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO transactions (
+            account_id,
+            category_id,
+            type,
+            amount_paise,
+            occurred_on,
+            transfer_account_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            account_id,
+            category_id,
+            transaction_type,
+            amount_paise,
+            occurred_on,
+            transfer_account_id,
+        ),
+    )
+
+
+def test_period_spending_sums_only_matching_expenses_in_month(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    other_account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Bank')"
+    ).lastrowid
+    assert account_id is not None and other_account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    travel_id = category_ids["Travel"]
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=15000,
+        occurred_on="2026-12-01",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=25000,
+        occurred_on="2026-12-31",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=99999,
+        occurred_on="2026-11-30",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=88888,
+        occurred_on="2027-01-01",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=7000,
+        occurred_on="2026-12-15",
+        category_id=travel_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="income",
+        amount_paise=500000,
+        occurred_on="2026-12-10",
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="transfer",
+        amount_paise=100000,
+        occurred_on="2026-12-12",
+        transfer_account_id=int(other_account_id),
+    )
+    connection.commit()
+    service = BudgetService(connection)
+
+    assert service.calculate_period_spending(
+        month="2026-12",
+        category_id=groceries_id,
+    ) == 40000
+    assert service.calculate_period_spending(
+        month="2026-12",
+        category_id=travel_id,
+    ) == 7000
+    assert service.calculate_period_spending(
+        month="2026-01",
+        category_id=groceries_id,
+    ) == 0
+
+
+def test_period_spending_can_include_descendant_categories(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    food_id = connection.execute(
+        "INSERT INTO categories (name, nature) VALUES ('Food', 'need')"
+    ).lastrowid
+    groceries_id = connection.execute(
+        "INSERT INTO categories (name, nature, parent_id) VALUES ('Groceries', 'need', ?)",
+        (food_id,),
+    ).lastrowid
+    snacks_id = connection.execute(
+        "INSERT INTO categories (name, nature, parent_id) VALUES ('Snacks', 'want', ?)",
+        (groceries_id,),
+    ).lastrowid
+    travel_id = connection.execute(
+        "INSERT INTO categories (name, nature) VALUES ('Travel', 'want')"
+    ).lastrowid
+    assert food_id is not None and groceries_id is not None
+    assert snacks_id is not None and travel_id is not None
+    for category_id, amount, day in (
+        (int(food_id), 1000, "2026-12-02"),
+        (int(groceries_id), 2000, "2026-12-03"),
+        (int(snacks_id), 3000, "2026-12-04"),
+        (int(travel_id), 9000, "2026-12-05"),
+    ):
+        _insert_transaction(
+            connection,
+            account_id=int(account_id),
+            transaction_type="expense",
+            amount_paise=amount,
+            occurred_on=day,
+            category_id=category_id,
+        )
+    connection.commit()
+    service = BudgetService(connection)
+
+    assert service.calculate_period_spending(
+        month="2026-12",
+        category_id=int(food_id),
+    ) == 1000
+    assert service.calculate_period_spending(
+        month="2026-12",
+        category_id=int(food_id),
+        include_descendants=True,
+    ) == 6000
+    root_budget = service.create_budget(
+        month="2026-12",
+        category_id=int(food_id),
+        amount_paise=8000,
+        include_descendants=True,
+    )
+    assert root_budget.id is not None
+    assert service.calculate_budget_spending(root_budget.id) == 6000
+    with pytest.raises(BudgetNotFoundError):
+        service.calculate_budget_spending(999)
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        service.calculate_period_spending(
+            month="2026-13",
+            category_id=int(food_id),
+        )
+    with pytest.raises(ValueError, match="does not exist"):
+        service.calculate_period_spending(
+            month="2026-12",
+            category_id=999,
+        )

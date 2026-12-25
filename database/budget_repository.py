@@ -168,3 +168,48 @@ def delete_budget(
         (budget_id,),
     )
     return cursor.rowcount > 0
+
+
+def sum_expenses_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+    category_id: int,
+    include_descendants: bool = False,
+) -> int:
+    """Sum expense transactions for a category within [date_from, date_to)."""
+    if include_descendants:
+        row = connection.execute(
+            """
+            WITH RECURSIVE category_tree(id) AS (
+                SELECT id
+                FROM categories
+                WHERE id = ?
+                UNION ALL
+                SELECT child.id
+                FROM categories AS child
+                JOIN category_tree AS parent ON child.parent_id = parent.id
+            )
+            SELECT COALESCE(SUM(amount_paise), 0) AS total
+            FROM transactions
+            WHERE type = 'expense'
+              AND occurred_on >= ?
+              AND occurred_on < ?
+              AND category_id IN (SELECT id FROM category_tree)
+            """,
+            (category_id, date_from, date_to),
+        ).fetchone()
+    else:
+        row = connection.execute(
+            """
+            SELECT COALESCE(SUM(amount_paise), 0) AS total
+            FROM transactions
+            WHERE type = 'expense'
+              AND occurred_on >= ?
+              AND occurred_on < ?
+              AND category_id = ?
+            """,
+            (date_from, date_to, category_id),
+        ).fetchone()
+    return int(row["total"])

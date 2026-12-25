@@ -9,10 +9,16 @@ from database.budget_repository import (
     fetch_budgets,
     find_budget_for_category_month,
     insert_budget,
+    sum_expenses_in_period,
     update_budget as update_budget_record,
 )
 from database.category_repository import fetch_category
-from models import BUDGET_KINDS, Budget, validate_month_key
+from models import (
+    BUDGET_KINDS,
+    Budget,
+    month_date_bounds,
+    validate_month_key,
+)
 
 
 class BudgetNotFoundError(LookupError):
@@ -101,6 +107,45 @@ class BudgetService:
         with self._connection:
             if not delete_budget_record(self._connection, budget_id):
                 raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
+
+    def calculate_period_spending(
+        self,
+        *,
+        month: str,
+        category_id: int,
+        include_descendants: bool = False,
+    ) -> int:
+        """Return actual expense spending for a category in a calendar month."""
+        validate_month_key(month)
+        if (
+            not isinstance(category_id, int)
+            or isinstance(category_id, bool)
+            or category_id <= 0
+        ):
+            raise ValueError("Category id must be a positive integer.")
+        if fetch_category(self._connection, category_id) is None:
+            raise ValueError("Category does not exist.")
+        if not isinstance(include_descendants, bool):
+            raise ValueError("include_descendants must be a boolean.")
+        date_from, date_to = month_date_bounds(month)
+        return sum_expenses_in_period(
+            self._connection,
+            date_from=date_from,
+            date_to=date_to,
+            category_id=category_id,
+            include_descendants=include_descendants,
+        )
+
+    def calculate_budget_spending(self, budget_id: int) -> int:
+        """Return actual expense spending for a stored spending budget."""
+        budget = self.get_budget(budget_id)
+        if budget.kind != "spending" or budget.category_id is None:
+            raise ValueError("Savings targets are not spending budgets.")
+        return self.calculate_period_spending(
+            month=budget.month,
+            category_id=budget.category_id,
+            include_descendants=budget.include_descendants,
+        )
 
     def list_budgets(
         self,

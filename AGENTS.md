@@ -405,7 +405,7 @@ progress.
     Commit: `feat(budgets): model monthly budgets`
 -   [x] Implement fixed-amount budget creation and editing.\
     Commit: `feat(budgets): manage fixed monthly budgets`
--   [ ] Calculate actual spending for a budget period.\
+-   [x] Calculate actual spending for a budget period.\
     Commit: `feat(budgets): calculate period spending`
 -   [ ] Calculate remaining budget and overspend status.\
     Commit: `feat(budgets): calculate remaining budget`
