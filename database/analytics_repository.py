@@ -1,0 +1,31 @@
+"""SQLite repository helpers for analytics aggregations."""
+
+import sqlite3
+
+
+def sum_income_and_expenses_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+) -> tuple[int, int]:
+    """Return income and expense totals within [date_from, date_to)."""
+    row = connection.execute(
+        """
+        SELECT
+            COALESCE(
+                SUM(CASE WHEN type = 'income' THEN amount_paise ELSE 0 END),
+                0
+            ) AS income_paise,
+            COALESCE(
+                SUM(CASE WHEN type = 'expense' THEN amount_paise ELSE 0 END),
+                0
+            ) AS expense_paise
+        FROM transactions
+        WHERE occurred_on >= ?
+          AND occurred_on < ?
+          AND type IN ('income', 'expense')
+        """,
+        (date_from, date_to),
+    ).fetchone()
+    return int(row["income_paise"]), int(row["expense_paise"])

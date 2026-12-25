@@ -430,7 +430,7 @@ amounts and clear overspending states without double-counting savings.
 **Outcome:** The dashboard provides trustworthy summaries and spending
 visualisations.
 
--   [ ] Implement monthly income, expense and balance summaries.\
+-   [x] Implement monthly income, expense and balance summaries.\
     Commit: `feat(analytics): calculate monthly summary`
 -   [ ] Implement category-wise spending aggregation.\
     Commit: `feat(analytics): aggregate spending by category`

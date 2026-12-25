@@ -1,0 +1,211 @@
+"""Tests for dashboard analytics calculations."""
+
+import sqlite3
+
+import pytest
+
+from models import MonthlySummary
+from services.analytics_service import AnalyticsService
+
+
+def _insert_transaction(
+    connection: sqlite3.Connection,
+    *,
+    account_id: int,
+    transaction_type: str,
+    amount_paise: int,
+    occurred_on: str,
+    category_id: int | None = None,
+    transfer_account_id: int | None = None,
+    nature_override: str | None = None,
+) -> int:
+    cursor = connection.execute(
+        """
+        INSERT INTO transactions (
+            account_id,
+            category_id,
+            type,
+            amount_paise,
+            occurred_on,
+            transfer_account_id,
+            nature_override
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            account_id,
+            category_id,
+            transaction_type,
+            amount_paise,
+            occurred_on,
+            transfer_account_id,
+            nature_override,
+        ),
+    )
+    assert cursor.lastrowid is not None
+    return int(cursor.lastrowid)
+
+
+def _seed_accounts_and_categories(
+    connection: sqlite3.Connection,
+) -> dict[str, int]:
+    ids: dict[str, int] = {}
+    for name in ("Cash", "Bank"):
+        cursor = connection.execute(
+            "INSERT INTO accounts (name) VALUES (?)",
+            (name,),
+        )
+        assert cursor.lastrowid is not None
+        ids[name] = int(cursor.lastrowid)
+    for name, nature in (
+        ("Groceries", "need"),
+        ("Dining Out", "want"),
+        ("Rent", "must"),
+    ):
+        cursor = connection.execute(
+            "INSERT INTO categories (name, nature) VALUES (?, ?)",
+            (name, nature),
+        )
+        assert cursor.lastrowid is not None
+        ids[name] = int(cursor.lastrowid)
+    connection.commit()
+    return ids
+
+
+@pytest.mark.parametrize(
+    "month",
+    ["", "2026-00", "2026-13", "2026-1", "202612", "2026-12-01"],
+)
+def test_invalid_month_keys_are_rejected(month: str) -> None:
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        MonthlySummary(month=month, income_paise=0, expense_paise=0)
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [
+        ("income_paise", -1),
+        ("expense_paise", -1),
+        ("income_paise", 10.5),
+        ("expense_paise", True),
+    ],
+)
+def test_monthly_summary_rejects_invalid_amounts(
+    field_name: str,
+    value: object,
+) -> None:
+    values: dict[str, object] = {
+        "month": "2026-12",
+        "income_paise": 0,
+        "expense_paise": 0,
+    }
+    values[field_name] = value
+    with pytest.raises(ValueError, match="non-negative integer"):
+        MonthlySummary(**values)  # type: ignore[arg-type]
+
+
+def test_monthly_summary_excludes_transfers_and_other_months(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=100000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Bank"],
+        transaction_type="income",
+        amount_paise=50000,
+        occurred_on="2026-12-15",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=20000,
+        occurred_on="2026-12-05",
+        category_id=ids["Groceries"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Bank"],
+        transaction_type="expense",
+        amount_paise=30000,
+        occurred_on="2026-12-20",
+        category_id=ids["Rent"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="transfer",
+        amount_paise=99999,
+        occurred_on="2026-12-06",
+        transfer_account_id=ids["Bank"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=88888,
+        occurred_on="2026-11-30",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=77777,
+        occurred_on="2027-01-01",
+        category_id=ids["Groceries"],
+    )
+    connection.commit()
+
+    service = AnalyticsService(connection)
+
+    summary = service.calculate_monthly_summary("2026-12")
+    assert summary == MonthlySummary(
+        month="2026-12",
+        income_paise=150000,
+        expense_paise=50000,
+    )
+    assert summary.balance_paise == 100000
+    assert service.calculate_monthly_summary("2026-11") == MonthlySummary(
+        month="2026-11",
+        income_paise=88888,
+        expense_paise=0,
+    )
+    assert service.calculate_monthly_summary("2027-02") == MonthlySummary(
+        month="2027-02",
+        income_paise=0,
+        expense_paise=0,
+    )
+
+
+def test_monthly_summary_reports_negative_balance_when_expenses_exceed_income(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=25000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=45000,
+        occurred_on="2026-12-02",
+        category_id=ids["Dining Out"],
+    )
+    connection.commit()
+
+    summary = AnalyticsService(connection).calculate_monthly_summary("2026-12")
+    assert summary.income_paise == 25000
+    assert summary.expense_paise == 45000
+    assert summary.balance_paise == -20000
