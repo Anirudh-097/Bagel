@@ -1,0 +1,170 @@
+"""SQLite repository helpers for monthly budget records."""
+
+import sqlite3
+
+from models import Budget
+
+
+def _row_to_budget(row: sqlite3.Row) -> Budget:
+    return Budget(
+        id=row["id"],
+        month=row["month"],
+        amount_paise=row["amount_paise"],
+        category_id=row["category_id"],
+        kind=row["kind"],
+        include_descendants=bool(row["include_descendants"]),
+    )
+
+
+def fetch_budget(
+    connection: sqlite3.Connection,
+    budget_id: int,
+) -> Budget | None:
+    """Return a single budget by identifier, or None when missing."""
+    row = connection.execute(
+        """
+        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        FROM budgets
+        WHERE id = ?
+        """,
+        (budget_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return _row_to_budget(row)
+
+
+def fetch_budgets(
+    connection: sqlite3.Connection,
+    *,
+    month: str | None = None,
+    kind: str | None = None,
+) -> list[Budget]:
+    """Return budgets newest month first, with optional month and kind filters."""
+    clauses: list[str] = []
+    parameters: list[object] = []
+    if month is not None:
+        clauses.append("month = ?")
+        parameters.append(month)
+    if kind is not None:
+        clauses.append("kind = ?")
+        parameters.append(kind)
+    where_clause = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = connection.execute(
+        f"""
+        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        FROM budgets{where_clause}
+        ORDER BY month DESC, kind, category_id, id
+        """,
+        parameters,
+    ).fetchall()
+    return [_row_to_budget(row) for row in rows]
+
+
+def find_budget_for_category_month(
+    connection: sqlite3.Connection,
+    month: str,
+    category_id: int,
+) -> Budget | None:
+    """Return the budget for a category in a month, or None when missing."""
+    row = connection.execute(
+        """
+        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        FROM budgets
+        WHERE month = ?
+          AND category_id = ?
+        """,
+        (month, category_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return _row_to_budget(row)
+
+
+def find_savings_budget_for_month(
+    connection: sqlite3.Connection,
+    month: str,
+) -> Budget | None:
+    """Return the savings target for a month, or None when missing."""
+    row = connection.execute(
+        """
+        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        FROM budgets
+        WHERE month = ?
+          AND kind = 'savings'
+        """,
+        (month,),
+    ).fetchone()
+    if row is None:
+        return None
+    return _row_to_budget(row)
+
+
+def insert_budget(
+    connection: sqlite3.Connection,
+    budget: Budget,
+) -> int:
+    """Insert a new budget and return its generated identifier."""
+    cursor = connection.execute(
+        """
+        INSERT INTO budgets (
+            month,
+            category_id,
+            amount_paise,
+            kind,
+            include_descendants
+        )
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            budget.month,
+            budget.category_id,
+            budget.amount_paise,
+            budget.kind,
+            int(budget.include_descendants),
+        ),
+    )
+    if cursor.lastrowid is None:
+        raise RuntimeError("Failed to insert budget.")
+    return int(cursor.lastrowid)
+
+
+def update_budget(
+    connection: sqlite3.Connection,
+    budget: Budget,
+) -> bool:
+    """Update an existing budget and report whether a row was changed."""
+    if budget.id is None:
+        raise ValueError("Cannot update a budget without an id.")
+    cursor = connection.execute(
+        """
+        UPDATE budgets
+        SET month = ?,
+            category_id = ?,
+            amount_paise = ?,
+            kind = ?,
+            include_descendants = ?
+        WHERE id = ?
+        """,
+        (
+            budget.month,
+            budget.category_id,
+            budget.amount_paise,
+            budget.kind,
+            int(budget.include_descendants),
+            budget.id,
+        ),
+    )
+    return cursor.rowcount > 0
+
+
+def delete_budget(
+    connection: sqlite3.Connection,
+    budget_id: int,
+) -> bool:
+    """Delete a budget by identifier and report whether a row was removed."""
+    cursor = connection.execute(
+        "DELETE FROM budgets WHERE id = ?",
+        (budget_id,),
+    )
+    return cursor.rowcount > 0

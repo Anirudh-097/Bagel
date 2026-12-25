@@ -401,7 +401,7 @@ reference valid categories.
 **Outcome:** Users can define monthly spending limits and track
 progress.
 
--   [ ] Define monthly budget records and month-key validation.\
+-   [x] Define monthly budget records and month-key validation.\
     Commit: `feat(budgets): model monthly budgets`
 -   [ ] Implement fixed-amount budget creation and editing.\
     Commit: `feat(budgets): manage fixed monthly budgets`
