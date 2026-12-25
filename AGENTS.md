@@ -438,7 +438,7 @@ visualisations.
     Commit: `feat(analytics): build daily spending series`
 -   [x] Implement previous-month and next-month navigation.\
     Commit: `feat(ui): add dashboard month navigation`
--   [ ] Add summary cards for income, spending and balance.\
+-   [x] Add summary cards for income, spending and balance.\
     Commit: `feat(ui): add dashboard summary cards`
 -   [ ] Add category breakdown visualisation.\
     Commit: `feat(ui): add category spending breakdown`

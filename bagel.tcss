@@ -169,6 +169,51 @@ BudgetFormScreen {
     margin-left: 1;
 }
 
+#dashboard-summary-cards {
+    height: 4;
+    margin-bottom: 1;
+}
+
+.summary-card {
+    width: 1fr;
+    height: 4;
+    margin-right: 1;
+    padding: 0 1;
+    border: round $surface;
+    background: $surface;
+    color: $foreground;
+    text-style: bold;
+    content-align: center middle;
+}
+
+#summary-balance {
+    margin-right: 0;
+}
+
+.summary-card-neutral {
+    border: round $primary;
+    color: $foreground;
+}
+
+.summary-card-positive {
+    border: round $success;
+    color: $success;
+}
+
+.summary-card-warning {
+    border: round $warning;
+    color: $warning;
+}
+
+.summary-card-negative {
+    border: round $error;
+    color: $error;
+}
+
+#dashboard-body {
+    height: 1fr;
+}
+
 #categories-table,
 #budgets-table {
     height: 1fr;

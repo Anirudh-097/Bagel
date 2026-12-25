@@ -11,6 +11,7 @@ from main import BagelApp
 from models import DailySpending, MonthlySummary, shift_month_key
 from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
+from widgets.summary_card import SummaryCard
 
 
 def _insert_transaction(
@@ -459,5 +460,100 @@ def test_dashboard_month_navigation_handles_year_boundary() -> None:
             await pilot.press("p")
             await pilot.pause()
             assert screen.month == "2025-12"
+
+    asyncio.run(run_app())
+
+
+def test_dashboard_summary_cards_show_income_spending_and_balance() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        month = date.today().strftime("%Y-%m")
+        next_month = shift_month_key(month, 1)
+        account = app.transaction_service.list_accounts()[0]
+        assert account.id is not None
+        categories = {
+            category.name: category
+            for category in app.transaction_service.list_categories()
+        }
+        groceries = categories["Groceries"]
+        rent = categories["Rent"]
+        assert groceries.id is not None and rent.id is not None
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="income",
+            amount_paise=100000,
+            occurred_on=f"{month}-01",
+        )
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="expense",
+            amount_paise=30000,
+            occurred_on=f"{month}-02",
+            category_id=groceries.id,
+        )
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="income",
+            amount_paise=50000,
+            occurred_on=f"{next_month}-01",
+        )
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="expense",
+            amount_paise=70000,
+            occurred_on=f"{next_month}-02",
+            category_id=rent.id,
+        )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            assert screen.month == month
+            income_card = screen.query_one("#summary-income", SummaryCard)
+            spending_card = screen.query_one("#summary-spending", SummaryCard)
+            balance_card = screen.query_one("#summary-balance", SummaryCard)
+            assert income_card.value == "₹1,000.00"
+            assert spending_card.value == "₹300.00"
+            assert balance_card.value == "₹700.00"
+            assert "Surplus" in balance_card.label
+            assert "₹1,000.00" in str(income_card.render())
+            assert "₹300.00" in str(spending_card.render())
+            assert "₹700.00" in str(balance_card.render())
+            assert balance_card.has_class("summary-card-positive")
+            assert income_card.has_class("summary-card-positive")
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert screen.month == next_month
+            assert income_card.value == "₹500.00"
+            assert spending_card.value == "₹700.00"
+            assert balance_card.value == "-₹200.00"
+            assert "Deficit" in balance_card.label
+            assert balance_card.has_class("summary-card-negative")
+            assert "-₹200.00" in str(balance_card.render())
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert screen.month == month
+            assert balance_card.value == "₹700.00"
+            assert balance_card.has_class("summary-card-positive")
+
+    asyncio.run(run_app())
+
+
+def test_dashboard_summary_cards_handle_empty_month_with_break_even_balance() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            assert screen.query_one("#summary-income", SummaryCard).value == "₹0.00"
+            assert screen.query_one("#summary-spending", SummaryCard).value == "₹0.00"
+            balance_card = screen.query_one("#summary-balance", SummaryCard)
+            assert balance_card.value == "₹0.00"
+            assert "Break even" in balance_card.label
+            assert balance_card.tone == "neutral"
 
     asyncio.run(run_app())
