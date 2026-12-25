@@ -417,7 +417,7 @@ progress.
 -   [x] Add optional percentage-based allocation after fixed budgets
     work.\
     Commit: `feat(budgets): support percentage allocations`
--   [ ] Add tests for exact-limit, under-budget and overspending cases.\
+-   [x] Add tests for exact-limit, under-budget and overspending cases.\
     Commit: `test(budgets): cover budget calculations`
 
 **Done when:** Monthly budgets show limits, actual spending, remaining

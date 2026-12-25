@@ -1291,3 +1291,80 @@ def test_budgets_screen_supports_percentage_budgets() -> None:
             assert table.get_row_at(0)[1] == "₹200.00 (20%)"
 
     asyncio.run(run_app())
+
+
+@pytest.mark.parametrize(
+    (
+        "spent_paise",
+        "expected_remaining",
+        "expected_used_percent",
+        "expected_status",
+        "expected_exceeded",
+    ),
+    [
+        (0, 100000, 0, "under", False),
+        (79999, 20001, 79, "under", False),
+        (80000, 20000, 80, "warning", False),
+        (100000, 0, 100, "reached", False),
+        (100001, -1, 100, "exceeded", True),
+        (150000, -50000, 150, "exceeded", True),
+    ],
+)
+@pytest.mark.parametrize("uses_percentage", [False, True])
+def test_budget_calculation_covers_under_limit_exact_limit_and_overspend(
+    connection: sqlite3.Connection,
+    spent_paise: int,
+    expected_remaining: int,
+    expected_used_percent: int,
+    expected_status: str,
+    expected_exceeded: bool,
+    uses_percentage: bool,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    service = BudgetService(connection)
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="income",
+        amount_paise=100000,
+        occurred_on="2026-12-01",
+    )
+    if spent_paise > 0:
+        _insert_transaction(
+            connection,
+            account_id=int(account_id),
+            transaction_type="expense",
+            amount_paise=spent_paise,
+            occurred_on="2026-12-15",
+            category_id=groceries_id,
+        )
+    connection.commit()
+
+    if uses_percentage:
+        budget = service.create_budget(
+            month="2026-12",
+            category_id=groceries_id,
+            percentage_bps=10000,
+        )
+    else:
+        budget = service.create_budget(
+            month="2026-12",
+            category_id=groceries_id,
+            amount_paise=100000,
+        )
+    assert budget.id is not None
+    service.set_savings_target(month="2026-12", amount_paise=50000)
+
+    progress = service.get_budget_progress(budget.id)
+    assert progress.limit_paise == 100000
+    assert progress.spent_paise == spent_paise
+    assert progress.remaining_paise == expected_remaining
+    assert progress.used_percent == expected_used_percent
+    assert progress.status == expected_status
+    assert progress.is_exceeded is expected_exceeded
+    assert service.list_budget_progress("2026-12") == [progress]
