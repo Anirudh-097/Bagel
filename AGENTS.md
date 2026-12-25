@@ -401,23 +401,23 @@ reference valid categories.
 **Outcome:** Users can define monthly spending limits and track
 progress.
 
--   [ ] Define monthly budget records and month-key validation.\
+-   [x] Define monthly budget records and month-key validation.\
     Commit: `feat(budgets): model monthly budgets`
--   [ ] Implement fixed-amount budget creation and editing.\
+-   [x] Implement fixed-amount budget creation and editing.\
     Commit: `feat(budgets): manage fixed monthly budgets`
--   [ ] Calculate actual spending for a budget period.\
+-   [x] Calculate actual spending for a budget period.\
     Commit: `feat(budgets): calculate period spending`
--   [ ] Calculate remaining budget and overspend status.\
+-   [x] Calculate remaining budget and overspend status.\
     Commit: `feat(budgets): calculate remaining budget`
--   [ ] Add budget progress bars and warning states.\
+-   [x] Add budget progress bars and warning states.\
     Commit: `feat(ui): display budget progress`
--   [ ] Add savings target configuration without treating savings as an
+-   [x] Add savings target configuration without treating savings as an
     expense.\
     Commit: `feat(budgets): add savings target`
--   [ ] Add optional percentage-based allocation after fixed budgets
+-   [x] Add optional percentage-based allocation after fixed budgets
     work.\
     Commit: `feat(budgets): support percentage allocations`
--   [ ] Add tests for exact-limit, under-budget and overspending cases.\
+-   [x] Add tests for exact-limit, under-budget and overspending cases.\
     Commit: `test(budgets): cover budget calculations`
 
 **Done when:** Monthly budgets show limits, actual spending, remaining

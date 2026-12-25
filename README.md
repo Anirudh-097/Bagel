@@ -84,6 +84,34 @@ Bagel creates and seeds its local database automatically on first launch.
    category. Press **Apply** (or Enter in a date field) to filter and
    **Clear** to show every transaction again.
 
+## Using budgets
+
+1. Press `3` or select **Budgets** in the navigation bar to see the
+   selected month's budgets.
+2. Use **‹ Prev (P)** / **Next (N) ›** (or press `P` / `N`) to move
+   between calendar months.
+3. Press `A` (or choose **+ Add**) to create a spending budget for a
+   month and category. Choose **Fixed amount** or **% of monthly income**.
+   Percentage limits use total income transactions recorded in that month
+   across all accounts as the income basis (expenses and transfers are
+   excluded), rounded down to whole paise. Percentage allocations for a
+   month — including the savings target — must total 100% or less.
+   Choose **Only this category** or **Include subcategories** to control
+   whether child categories count toward the budget. A category can have
+   one spending budget per month.
+4. Each row shows the limit, actual spending, remaining amount, a text
+   progress bar and a status label. Under-budget rows show `✓ Under`,
+   budgets at 80% or more show `▲ Near limit`, exact limits show
+   `● Limit reached` and overspending shows `! Exceeded` with a negative
+   remaining amount.
+5. Select a budget and press `E` to edit it, or press `D` to delete it
+   after confirming. Deleting a budget does not change transactions.
+6. Press `S` (or choose **Savings (S)**) to set or edit a savings target
+   for the selected month, either as a fixed amount or a percentage of
+   monthly income, and `X` (or **Clear target (X)**) to remove it after
+   confirming. Savings targets are tracked separately and are never
+   treated as spending or subtracted from account balances again.
+
 ## Using categories
 
 1. Press `4` or select **Categories** in the navigation bar. The screen
@@ -106,9 +134,11 @@ Bagel creates and seeds its local database automatically on first launch.
 | `2` | Open Transactions |
 | `3` | Open Budgets |
 | `4` | Open Categories |
-| `A` | Add a transaction (Transactions) or category (Categories) |
-| `E` | Edit the selected transaction or category |
-| `D` | Delete the selected transaction or category after confirmation |
+| `A` | Add a transaction (Transactions), category (Categories) or budget (Budgets) |
+| `E` | Edit the selected transaction, category or budget |
+| `D` | Delete the selected transaction, category or budget after confirmation |
+| `S` / `X` | Set or edit / clear the savings target on the Budgets screen |
+| `P` / `N` | Move to the previous / next month on the Budgets screen |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |
@@ -127,7 +157,10 @@ grouped into Housing (`must`), Daily Living (`need`) and Lifestyle (`want`),
 with common categories such as Rent, Groceries, Public Transport and
 Entertainment. Categories seeded as flat defaults by earlier versions are
 attached under their new parent groups without losing their identifiers or
-user edits. Database files live in `data/` and are ignored by Git.
+user edits. Existing databases with an older `budgets` table are migrated
+safely at startup to add optional percentage allocations while preserving
+all fixed budgets and savings targets. Database files live in `data/` and
+are ignored by Git.
 
 To create and seed the default database without launching the interface, run:
 

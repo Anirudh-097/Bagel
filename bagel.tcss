@@ -81,7 +81,8 @@ Footer {
 
 ConfirmScreen,
 TransactionFormScreen,
-CategoryFormScreen {
+CategoryFormScreen,
+BudgetFormScreen {
     align: center middle;
     background: $background 60%;
 }
@@ -148,22 +149,46 @@ CategoryFormScreen {
 }
 
 .transactions-panel,
-.categories-panel {
+.categories-panel,
+.budgets-panel {
     height: 1fr;
     padding: 1 2;
 }
 
-#categories-toolbar {
+#categories-toolbar,
+#budgets-toolbar {
     height: 1;
     margin-bottom: 1;
 }
 
-#categories-toolbar Button {
+#categories-toolbar Button,
+#budgets-toolbar Button {
     margin-left: 1;
 }
 
-#categories-table {
+#categories-table,
+#budgets-table {
     height: 1fr;
+}
+
+#budget-income-basis {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#savings-bar {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.savings-summary {
+    width: 1fr;
+    height: 1;
+    color: $accent;
+}
+
+#savings-bar Button {
+    margin-left: 1;
 }
 
 #transactions-toolbar {
