@@ -1,17 +1,31 @@
 """Tests for monthly budget validation and records."""
 
+import asyncio
+from datetime import date
+from pathlib import Path
 import sqlite3
 
 import pytest
+from textual.widgets import DataTable, Input, Select, Static
 
 from database.budget_repository import insert_budget
+from main import BagelApp
 from models import (
     Budget,
     BudgetProgress,
     month_date_bounds,
+    shift_month_key,
     validate_month_key,
 )
+from screens.budget_form import BudgetFormScreen
+from screens.budgets import BudgetsScreen
+from screens.confirm import ConfirmScreen
 from services.budget_service import BudgetNotFoundError, BudgetService
+from widgets.budget_progress import (
+    format_progress_bar,
+    progress_bar_label,
+    status_label,
+)
 
 
 @pytest.mark.parametrize(
@@ -533,3 +547,295 @@ def test_budget_progress_at_exact_limit_is_reached_not_exceeded(
     assert progress.is_exceeded is False
     assert progress.status == "reached"
     assert progress.used_percent == 100
+
+
+def test_shift_month_key_handles_year_boundaries() -> None:
+    assert shift_month_key("2026-12", 1) == "2027-01"
+    assert shift_month_key("2026-01", -1) == "2025-12"
+    assert shift_month_key("2026-12", -12) == "2025-12"
+    with pytest.raises(ValueError, match="integer"):
+        shift_month_key("2026-12", 1.5)  # type: ignore[arg-type]
+
+
+def test_budget_progress_warning_status_and_progress_bar_labels(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    service = BudgetService(connection)
+    budget = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Groceries"],
+        amount_paise=100000,
+    )
+    assert budget.id is not None
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=79999,
+        occurred_on="2026-12-02",
+        category_id=category_ids["Groceries"],
+    )
+    connection.commit()
+
+    under = service.get_budget_progress(budget.id)
+    assert under.status == "under"
+    assert status_label(under.status) == "✓ Under"
+    assert progress_bar_label(under, width=10) == "███████░░░ 79%"
+
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=1,
+        occurred_on="2026-12-03",
+        category_id=category_ids["Groceries"],
+    )
+    connection.commit()
+    warning = service.get_budget_progress(budget.id)
+    assert warning.status == "warning"
+    assert warning.remaining_paise == 20000
+    assert status_label(warning.status) == "▲ Near limit"
+    assert progress_bar_label(warning, width=10) == "████████░░ 80%"
+    assert format_progress_bar(150, width=5) == "█████"
+    assert status_label("reached") == "● Limit reached"
+    assert status_label("exceeded") == "! Exceeded"
+
+
+def test_budgets_screen_displays_progress_bars_warning_and_overspend() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            month = date.today().strftime("%Y-%m")
+            service = app.budget_service
+            account = app.transaction_service.list_accounts()[0]
+            assert account.id is not None
+            categories = {
+                category.name: category
+                for category in service.list_categories()
+            }
+            for name in ("Groceries", "Travel", "Rent"):
+                assert name in categories
+            groceries = categories["Groceries"]
+            travel = categories["Travel"]
+            rent = categories["Rent"]
+            assert (
+                groceries.id is not None
+                and travel.id is not None
+                and rent.id is not None
+            )
+            service.create_budget(
+                month=month,
+                category_id=groceries.id,
+                amount_paise=100000,
+            )
+            service.create_budget(
+                month=month,
+                category_id=travel.id,
+                amount_paise=50000,
+            )
+            service.create_budget(
+                month=month,
+                category_id=rent.id,
+                amount_paise=1000000,
+                include_descendants=False,
+            )
+            for category_id, amount in (
+                (groceries.id, 85000),
+                (travel.id, 75000),
+                (rent.id, 200000),
+            ):
+                app.transaction_service.create_transaction(
+                    account_id=account.id,
+                    type="expense",
+                    amount_paise=amount,
+                    occurred_on=f"{month}-05",
+                    category_id=category_id,
+                )
+
+            await pilot.press("3")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, BudgetsScreen)
+            table = screen.query_one("#budgets-table", DataTable)
+            rows = {
+                str(table.get_row_at(index)[0]): table.get_row_at(index)
+                for index in range(table.row_count)
+            }
+            assert set(rows) == {"Groceries", "Rent", "Travel"}
+
+            groceries_row = rows["Groceries"]
+            assert groceries_row[1] == "₹1,000.00"
+            assert groceries_row[2] == "₹850.00"
+            assert groceries_row[3] == "₹150.00"
+            assert "████" in groceries_row[4] and "85%" in groceries_row[4]
+            assert groceries_row[5] == "▲ Near limit"
+
+            travel_row = rows["Travel"]
+            assert travel_row[1] == "₹500.00"
+            assert travel_row[2] == "₹750.00"
+            assert travel_row[3] == "-₹250.00"
+            assert "██████████" in travel_row[4] and "150%" in travel_row[4]
+            assert travel_row[5] == "! Exceeded"
+
+            rent_row = rows["Rent"]
+            assert rent_row[3] == "₹8,000.00"
+            assert rent_row[5] == "✓ Under"
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert shift_month_key(month, 1) in str(
+                screen.query_one("#budget-month-label", Static).render()
+            )
+            assert table.row_count == 0
+            await pilot.press("p")
+            await pilot.pause()
+            assert month in str(
+                screen.query_one("#budget-month-label", Static).render()
+            )
+            assert table.row_count == 3
+
+    asyncio.run(run_app())
+
+
+def test_budgets_screen_adds_edits_and_deletes_budget() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            month = date.today().strftime("%Y-%m")
+            service = app.budget_service
+            groceries = next(
+                category
+                for category in service.list_categories()
+                if category.name == "Groceries"
+            )
+            assert groceries.id is not None
+
+            await pilot.press("3")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, BudgetsScreen)
+            table = screen.query_one("#budgets-table", DataTable)
+            assert table.row_count == 0
+
+            await pilot.press("A")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetFormScreen)
+            error = form.query_one("#budget-error", Static)
+            assert "amount" in str(error.render()).lower()
+
+            form.query_one("#budget-amount", Input).value = "500"
+            form.query_one("#budget-category", Select).value = str(groceries.id)
+            form.query_one("#budget-scope", Select).value = "descendants"
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            assert table.row_count == 1
+            assert table.get_row_at(0)[0] == "Groceries (+ subcategories)"
+            created = service.list_budgets(month=month)[0]
+            assert created.amount_paise == 50000
+            assert created.include_descendants is True
+            assert created.id is not None
+
+            table.focus()
+            table.move_cursor(row=0)
+            await pilot.pause()
+            await pilot.press("E")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            assert form.query_one("#budget-amount", Input).value == "500.00"
+            assert form.query_one("#budget-category", Select).value == str(
+                groceries.id
+            )
+            assert form.query_one("#budget-scope", Select).value == "descendants"
+            form.query_one("#budget-amount", Input).value = "650.50"
+            form.query_one("#budget-scope", Select).value = "exact"
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            updated = service.get_budget(created.id)
+            assert updated.amount_paise == 65050
+            assert updated.include_descendants is False
+            assert table.get_row_at(0)[0] == "Groceries"
+
+            table.focus()
+            table.move_cursor(row=0)
+            await pilot.pause()
+            await pilot.press("D")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click("#confirm-accept")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            assert table.row_count == 0
+            assert service.list_budgets(month=month) == []
+
+    asyncio.run(run_app())
+
+
+def test_budget_changes_persist_across_app_restarts(tmp_path: Path) -> None:
+    db_path = tmp_path / "bagel-budgets.db"
+    month = date.today().strftime("%Y-%m")
+
+    async def create_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            service = app.budget_service
+            groceries = next(
+                category
+                for category in service.list_categories()
+                if category.name == "Groceries"
+            )
+            assert groceries.id is not None
+            created = service.create_budget(
+                month=month,
+                category_id=groceries.id,
+                amount_paise=250000,
+            )
+            assert created.id is not None
+            app.transaction_service.create_transaction(
+                account_id=app.transaction_service.list_accounts()[0].id or 0,
+                type="expense",
+                amount_paise=120000,
+                occurred_on=f"{month}-04",
+                category_id=groceries.id,
+            )
+
+    async def verify_session() -> None:
+        app = BagelApp(db_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("3")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, BudgetsScreen)
+            table = screen.query_one("#budgets-table", DataTable)
+            assert table.row_count == 1
+            row = table.get_row_at(0)
+            assert row[0] == "Groceries"
+            assert row[1] == "₹2,500.00"
+            assert row[2] == "₹1,200.00"
+            assert row[3] == "₹1,300.00"
+            assert "48%" in row[4]
+            assert row[5] == "✓ Under"
+
+    asyncio.run(create_session())
+    asyncio.run(verify_session())

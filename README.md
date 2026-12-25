@@ -84,6 +84,24 @@ Bagel creates and seeds its local database automatically on first launch.
    category. Press **Apply** (or Enter in a date field) to filter and
    **Clear** to show every transaction again.
 
+## Using budgets
+
+1. Press `3` or select **Budgets** in the navigation bar to see the
+   selected month's budgets.
+2. Use **‹ Prev (P)** / **Next (N) ›** (or press `P` / `N`) to move
+   between calendar months.
+3. Press `A` (or choose **+ Add**) to create a spending budget for a
+   month and category. Choose **Only this category** or **Include
+   subcategories** to control whether child categories count toward the
+   budget. A category can have one spending budget per month.
+4. Each row shows the limit, actual spending, remaining amount, a text
+   progress bar and a status label. Under-budget rows show `✓ Under`,
+   budgets at 80% or more show `▲ Near limit`, exact limits show
+   `● Limit reached` and overspending shows `! Exceeded` with a negative
+   remaining amount.
+5. Select a budget and press `E` to edit it, or press `D` to delete it
+   after confirming. Deleting a budget does not change transactions.
+
 ## Using categories
 
 1. Press `4` or select **Categories** in the navigation bar. The screen
@@ -106,9 +124,10 @@ Bagel creates and seeds its local database automatically on first launch.
 | `2` | Open Transactions |
 | `3` | Open Budgets |
 | `4` | Open Categories |
-| `A` | Add a transaction (Transactions) or category (Categories) |
-| `E` | Edit the selected transaction or category |
-| `D` | Delete the selected transaction or category after confirmation |
+| `A` | Add a transaction (Transactions), category (Categories) or budget (Budgets) |
+| `E` | Edit the selected transaction, category or budget |
+| `D` | Delete the selected transaction, category or budget after confirmation |
+| `P` / `N` | Move to the previous / next month on the Budgets screen |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |

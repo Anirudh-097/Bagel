@@ -409,7 +409,7 @@ progress.
     Commit: `feat(budgets): calculate period spending`
 -   [x] Calculate remaining budget and overspend status.\
     Commit: `feat(budgets): calculate remaining budget`
--   [ ] Add budget progress bars and warning states.\
+-   [x] Add budget progress bars and warning states.\
     Commit: `feat(ui): display budget progress`
 -   [ ] Add savings target configuration without treating savings as an
     expense.\

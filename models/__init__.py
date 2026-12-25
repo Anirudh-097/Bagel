@@ -4,9 +4,11 @@ from .account import ACCOUNT_KINDS, Account
 from .budget import (
     BUDGET_KINDS,
     MONTH_PATTERN,
+    WARNING_THRESHOLD_PERCENT,
     Budget,
     BudgetProgress,
     month_date_bounds,
+    shift_month_key,
     validate_month_key,
 )
 from .category import NATURES, Category
@@ -18,11 +20,13 @@ __all__ = [
     "MONTH_PATTERN",
     "NATURES",
     "TRANSACTION_TYPES",
+    "WARNING_THRESHOLD_PERCENT",
     "Account",
     "Budget",
     "BudgetProgress",
     "Category",
     "Transaction",
     "month_date_bounds",
+    "shift_month_key",
     "validate_month_key",
 ]

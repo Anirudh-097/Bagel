@@ -6,6 +6,7 @@ import re
 
 BUDGET_KINDS = frozenset({"spending", "savings"})
 MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+WARNING_THRESHOLD_PERCENT = 80
 
 
 def validate_month_key(month: object) -> str:
@@ -27,6 +28,19 @@ def month_date_bounds(month: str) -> tuple[str, str]:
     else:
         end = date(year, month_number + 1, 1)
     return start.isoformat(), end.isoformat()
+
+
+def shift_month_key(month: str, offset: int) -> str:
+    """Return the month key shifted by a number of calendar months."""
+    validated = validate_month_key(month)
+    if not isinstance(offset, int) or isinstance(offset, bool):
+        raise ValueError("Month offset must be an integer.")
+    year_text, month_text = validated.split("-")
+    month_index = int(year_text) * 12 + (int(month_text) - 1) + offset
+    year, zero_based_month = divmod(month_index, 12)
+    if year < 1 or year > 9999:
+        raise ValueError("Month shift is out of range.")
+    return f"{year:04d}-{zero_based_month + 1:02d}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,4 +136,6 @@ class BudgetProgress:
             return "exceeded"
         if remaining == 0:
             return "reached"
+        if self.used_percent >= WARNING_THRESHOLD_PERCENT:
+            return "warning"
         return "under"

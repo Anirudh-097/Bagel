@@ -12,11 +12,15 @@ from database.budget_repository import (
     sum_expenses_in_period,
     update_budget as update_budget_record,
 )
-from database.category_repository import fetch_category
+from database.category_repository import (
+    fetch_category,
+    list_categories as list_category_records,
+)
 from models import (
     BUDGET_KINDS,
     Budget,
     BudgetProgress,
+    Category,
     month_date_bounds,
     validate_month_key,
 )
@@ -189,6 +193,10 @@ class BudgetService:
             return (name, item.budget.id or 0)
 
         return sorted(progress, key=sort_key)
+
+    def list_categories(self) -> list[Category]:
+        """Return active categories available for budget creation."""
+        return list_category_records(self._connection)
 
     def list_budgets(
         self,
