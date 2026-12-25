@@ -114,6 +114,16 @@ class AnalyticsService:
             current += timedelta(days=1)
         return series
 
+    def category_paths(self) -> dict[int, str]:
+        """Return parent/child display paths for all stored categories."""
+        categories = list_all_categories(self._connection)
+        categories_by_id = {
+            category.id: category
+            for category in categories
+            if category.id is not None
+        }
+        return _build_category_paths(categories, categories_by_id)
+
     def calculate_savings_progress(self, month: str) -> SavingsProgress:
         """Return savings target progress based on monthly net cash flow.
 

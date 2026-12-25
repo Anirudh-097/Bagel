@@ -12,6 +12,7 @@ from models import (
     DailySpending,
     MonthlySummary,
     SavingsProgress,
+    Transaction,
     WantsProgress,
     shift_month_key,
 )
@@ -21,6 +22,7 @@ from widgets.progress_indicators import (
     format_savings_progress,
     format_wants_progress,
 )
+from widgets.recent_transactions import format_recent_transactions
 from widgets.spending_chart import (
     format_category_breakdown,
     format_daily_spending_chart,
@@ -1076,5 +1078,123 @@ def test_dashboard_savings_and_wants_progress_update_with_month() -> None:
             await pilot.pause()
             assert "Saved: ₹900.00 (90%)" in str(savings.render())
             assert "Exceeded" in str(wants.render())
+
+    asyncio.run(run_app())
+
+
+def test_recent_transactions_format_signs_categories_notes_and_limit() -> None:
+    transactions = [
+        Transaction(
+            id=6,
+            account_id=1,
+            type="income",
+            amount_paise=50000,
+            occurred_on="2026-12-06",
+            note="Salary",
+        ),
+        Transaction(
+            id=5,
+            account_id=1,
+            type="expense",
+            amount_paise=12050,
+            occurred_on="2026-12-05",
+            category_id=1,
+            note="A very long note that should be shortened",
+        ),
+        Transaction(
+            id=4,
+            account_id=1,
+            type="transfer",
+            amount_paise=20000,
+            occurred_on="2026-12-04",
+            transfer_account_id=2,
+            note="Move to savings",
+        ),
+        Transaction(
+            id=3,
+            account_id=1,
+            type="expense",
+            amount_paise=700,
+            occurred_on="2026-12-03",
+            category_id=99,
+        ),
+    ]
+    rendered = format_recent_transactions(
+        transactions,
+        {1: "Daily Living / Groceries"},
+        limit=3,
+        category_width=24,
+        note_width=12,
+    )
+    lines = rendered.splitlines()
+    assert len(lines) == 3
+    assert lines[0].startswith("2026-12-06  Income")
+    assert "+₹500.00" in lines[0]
+    assert "Daily Living / Groceries" in lines[1]
+    assert "-₹120.50" in lines[1]
+    assert "A very long…" in lines[1]
+    assert "Transfer" in lines[2]
+    assert "₹200.00" in lines[2]
+    assert "+₹200.00" not in lines[2]
+    assert "-₹200.00" not in lines[2]
+    assert format_recent_transactions([], {}) == ""
+    with pytest.raises(ValueError, match="limit"):
+        format_recent_transactions(transactions, {}, limit=0)
+    with pytest.raises(ValueError, match="Category width"):
+        format_recent_transactions(transactions, {}, category_width=3)
+    with pytest.raises(ValueError, match="Note width"):
+        format_recent_transactions(transactions, {}, note_width=3)
+
+
+def test_dashboard_recent_transactions_show_latest_and_update_with_month() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        month = date.today().strftime("%Y-%m")
+        account = app.transaction_service.list_accounts()[0]
+        assert account.id is not None
+        dining = next(
+            category
+            for category in app.transaction_service.list_categories()
+            if category.name == "Dining Out"
+        )
+        assert dining.id is not None
+        for day in range(1, 7):
+            app.transaction_service.create_transaction(
+                account_id=account.id,
+                type="expense",
+                amount_paise=10000 + day,
+                occurred_on=f"{month}-{day:02d}",
+                category_id=dining.id,
+                note=f"Note {day}",
+            )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            recent = screen.query_one("#dashboard-recent-transactions", Static)
+            empty = screen.query_one("#dashboard-recent-empty", Static)
+            text = str(recent.render())
+            lines = text.splitlines()
+            assert len(lines) == 5
+            assert f"{month}-06" in lines[0]
+            assert f"{month}-02" in lines[-1]
+            assert f"{month}-01" not in text
+            assert "Lifestyle / Dining Out" in lines[0]
+            assert "-₹100.06" in lines[0]
+            assert "Note 6" in lines[0]
+            assert recent.has_class("hidden") is False
+            assert empty.has_class("hidden") is True
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert recent.has_class("hidden") is True
+            assert empty.has_class("hidden") is False
+            assert "No transactions recorded" in str(empty.render())
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert recent.has_class("hidden") is False
+            assert f"{month}-06" in str(recent.render())
 
     asyncio.run(run_app())

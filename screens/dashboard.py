@@ -1,6 +1,6 @@
 """Dashboard screen with monthly navigation and analytics."""
 
-from datetime import date
+from datetime import date, timedelta
 import sqlite3
 
 from textual import events
@@ -9,14 +9,16 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Static
 
-from models import shift_month_key
+from models import month_date_bounds, shift_month_key
 from screens.base import BaseScreen
 from services.analytics_service import AnalyticsService
+from services.transaction_service import TransactionService
 from services.money import format_paise
 from widgets.progress_indicators import (
     format_savings_progress,
     format_wants_progress,
 )
+from widgets.recent_transactions import format_recent_transactions
 from widgets.spending_chart import (
     format_category_breakdown,
     format_daily_spending_chart,
@@ -75,6 +77,17 @@ class DashboardScreen(BaseScreen):
                 )
                 yield Static("", id="savings-progress", classes="progress-block")
                 yield Static("", id="wants-progress", classes="progress-block")
+                yield Static("Recent transactions", classes="section-title")
+                yield Static(
+                    "No transactions recorded for this month.",
+                    id="dashboard-recent-empty",
+                    classes="empty-state",
+                )
+                yield Static(
+                    "",
+                    id="dashboard-recent-transactions",
+                    classes="chart-block",
+                )
 
     def on_mount(self) -> None:
         self._update_month_label()
@@ -93,6 +106,10 @@ class DashboardScreen(BaseScreen):
     def _service(self) -> AnalyticsService:
         return getattr(self.app, "analytics_service")
 
+    @property
+    def _transaction_service(self) -> TransactionService:
+        return getattr(self.app, "transaction_service")
+
     def _update_month_label(self) -> None:
         self.query_one("#dashboard-month-label", Static).update(
             f"Dashboard — {self._month}"
@@ -105,6 +122,15 @@ class DashboardScreen(BaseScreen):
             daily_series = self._service.build_daily_spending_series(self._month)
             savings_progress = self._service.calculate_savings_progress(self._month)
             wants_progress = self._service.calculate_wants_progress(self._month)
+            date_from, date_to_exclusive = month_date_bounds(self._month)
+            date_to = (
+                date.fromisoformat(date_to_exclusive) - timedelta(days=1)
+            ).isoformat()
+            recent_transactions = self._transaction_service.list_transactions(
+                date_from=date_from,
+                date_to=date_to,
+            )[:5]
+            category_paths = self._service.category_paths()
         except (ValueError, sqlite3.Error) as exc:
             self.notify(str(exc), severity="error")
             return False
@@ -157,6 +183,24 @@ class DashboardScreen(BaseScreen):
         self.query_one("#wants-progress", Static).update(
             format_wants_progress(wants_progress)
         )
+        recent_display = self.query_one(
+            "#dashboard-recent-transactions",
+            Static,
+        )
+        recent_empty = self.query_one("#dashboard-recent-empty", Static)
+        if recent_transactions:
+            recent_display.update(
+                format_recent_transactions(
+                    recent_transactions,
+                    category_paths,
+                )
+            )
+            recent_display.set_class(False, "hidden")
+            recent_empty.set_class(True, "hidden")
+        else:
+            recent_display.update("")
+            recent_display.set_class(True, "hidden")
+            recent_empty.set_class(False, "hidden")
         return True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
