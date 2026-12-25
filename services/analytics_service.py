@@ -1,15 +1,18 @@
 """Analytics service layer for Bagel's dashboard."""
 
 import sqlite3
+from datetime import date as calendar_date, timedelta
 
 from database.analytics_repository import (
     sum_expenses_by_category_in_period,
+    sum_expenses_by_day_in_period,
     sum_income_and_expenses_in_period,
 )
 from database.category_repository import list_all_categories
 from models import (
     Category,
     CategorySpending,
+    DailySpending,
     MonthlySummary,
     month_date_bounds,
     validate_month_key,
@@ -80,6 +83,32 @@ class AnalyticsService:
                 item.category_id,
             ),
         )
+
+    def build_daily_spending_series(
+        self,
+        month: str,
+    ) -> list[DailySpending]:
+        """Return one spending entry for every day of the calendar month."""
+        validated = validate_month_key(month)
+        date_from, date_to = month_date_bounds(validated)
+        totals = sum_expenses_by_day_in_period(
+            self._connection,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        current = calendar_date.fromisoformat(date_from)
+        end_exclusive = calendar_date.fromisoformat(date_to)
+        series: list[DailySpending] = []
+        while current < end_exclusive:
+            day = current.isoformat()
+            series.append(
+                DailySpending(
+                    date=day,
+                    spent_paise=totals.get(day, 0),
+                )
+            )
+            current += timedelta(days=1)
+        return series
 
 
 def _build_category_paths(

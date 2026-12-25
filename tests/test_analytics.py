@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from models import CategorySpending, MonthlySummary
+from models import CategorySpending, DailySpending, MonthlySummary
 from services.analytics_service import AnalyticsService
 
 
@@ -299,3 +299,100 @@ def test_category_spending_aggregation_uses_hierarchy_and_excludes_transfers(
         service.aggregate_spending_by_category("2026-13")
     with pytest.raises(ValueError, match="non-negative"):
         breakdown[0].share_percent_of(-1)
+
+
+def test_daily_spending_series_includes_zero_spend_days_and_sums_expenses(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    for amount, day in (
+        (12000, "2026-12-01"),
+        (5000, "2026-12-01"),
+        (7000, "2026-12-15"),
+    ):
+        _insert_transaction(
+            connection,
+            account_id=ids["Cash"],
+            transaction_type="expense",
+            amount_paise=amount,
+            occurred_on=day,
+            category_id=ids["Groceries"],
+        )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=99999,
+        occurred_on="2026-12-02",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="transfer",
+        amount_paise=99999,
+        occurred_on="2026-12-03",
+        transfer_account_id=ids["Bank"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=88888,
+        occurred_on="2027-01-01",
+        category_id=ids["Groceries"],
+    )
+    connection.commit()
+
+    service = AnalyticsService(connection)
+    series = service.build_daily_spending_series("2026-12")
+
+    assert len(series) == 31
+    assert series[0] == DailySpending(date="2026-12-01", spent_paise=17000)
+    assert series[1] == DailySpending(date="2026-12-02", spent_paise=0)
+    assert series[14] == DailySpending(date="2026-12-15", spent_paise=7000)
+    assert series[-1] == DailySpending(date="2026-12-31", spent_paise=0)
+    assert [entry.date for entry in series] == [
+        f"2026-12-{day:02d}" for day in range(1, 32)
+    ]
+    assert sum(entry.spent_paise for entry in series) == 24000
+    assert sum(entry.spent_paise for entry in series) == (
+        service.calculate_monthly_summary("2026-12").expense_paise
+    )
+    assert service.build_daily_spending_series("2027-02")[0] == DailySpending(
+        date="2027-02-01",
+        spent_paise=0,
+    )
+
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        service.build_daily_spending_series("2026-13")
+
+
+@pytest.mark.parametrize(
+    ("month", "days"),
+    [
+        ("2025-02", 28),
+        ("2024-02", 29),
+        ("2026-04", 30),
+        ("2026-12", 31),
+    ],
+)
+def test_daily_spending_series_covers_every_calendar_day(
+    connection: sqlite3.Connection,
+    month: str,
+    days: int,
+) -> None:
+    series = AnalyticsService(connection).build_daily_spending_series(month)
+    assert len(series) == days
+    assert series[0].date.startswith(f"{month}-01")
+    assert all(entry.spent_paise == 0 for entry in series)
+
+
+@pytest.mark.parametrize("day", ["", "2026-12-1", "2026-02-30", "20261201"])
+def test_daily_spending_rejects_invalid_dates(day: str) -> None:
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        DailySpending(date=day, spent_paise=0)
+
+
+def test_daily_spending_rejects_negative_amount() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        DailySpending(date="2026-12-01", spent_paise=-1)

@@ -1,6 +1,7 @@
 """Derived analytics models for the dashboard."""
 
 from dataclasses import dataclass
+from datetime import date as calendar_date
 
 from .budget import validate_month_key
 from .category import Category
@@ -87,3 +88,29 @@ class CategorySpending:
         if total_paise == 0:
             return 0
         return self.spent_paise * 100 // total_paise
+
+
+@dataclass(frozen=True, slots=True)
+class DailySpending:
+    """Expense spending for one calendar day, including zero-spend days."""
+
+    date: str
+    spent_paise: int
+
+    def __post_init__(self) -> None:
+        try:
+            parsed = calendar_date.fromisoformat(self.date)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "Daily spending date must be a valid ISO date in YYYY-MM-DD format."
+            ) from exc
+        if parsed.isoformat() != self.date:
+            raise ValueError(
+                "Daily spending date must be a valid ISO date in YYYY-MM-DD format."
+            )
+        if (
+            not isinstance(self.spent_paise, int)
+            or isinstance(self.spent_paise, bool)
+            or self.spent_paise < 0
+        ):
+            raise ValueError("spent_paise must be a non-negative integer in paise.")

@@ -54,3 +54,28 @@ def sum_expenses_by_category_in_period(
         (int(row["category_id"]), int(row["spent_paise"]))
         for row in rows
     ]
+
+
+def sum_expenses_by_day_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+) -> dict[str, int]:
+    """Return expense totals keyed by ISO date within [date_from, date_to)."""
+    rows = connection.execute(
+        """
+        SELECT occurred_on, COALESCE(SUM(amount_paise), 0) AS spent_paise
+        FROM transactions
+        WHERE type = 'expense'
+          AND occurred_on >= ?
+          AND occurred_on < ?
+        GROUP BY occurred_on
+        HAVING SUM(amount_paise) > 0
+        """,
+        (date_from, date_to),
+    ).fetchall()
+    return {
+        str(row["occurred_on"]): int(row["spent_paise"])
+        for row in rows
+    }

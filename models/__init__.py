@@ -1,7 +1,7 @@
 """Domain models for Bagel."""
 
 from .account import ACCOUNT_KINDS, Account
-from .analytics import CategorySpending, MonthlySummary
+from .analytics import CategorySpending, DailySpending, MonthlySummary
 from .budget import (
     BUDGET_KINDS,
     MONTH_PATTERN,
@@ -27,6 +27,7 @@ __all__ = [
     "BudgetProgress",
     "Category",
     "CategorySpending",
+    "DailySpending",
     "MonthlySummary",
     "Transaction",
     "month_date_bounds",
