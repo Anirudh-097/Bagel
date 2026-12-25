@@ -403,7 +403,7 @@ progress.
 
 -   [x] Define monthly budget records and month-key validation.\
     Commit: `feat(budgets): model monthly budgets`
--   [ ] Implement fixed-amount budget creation and editing.\
+-   [x] Implement fixed-amount budget creation and editing.\
     Commit: `feat(budgets): manage fixed monthly budgets`
 -   [ ] Calculate actual spending for a budget period.\
     Commit: `feat(budgets): calculate period spending`

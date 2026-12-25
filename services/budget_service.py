@@ -1,11 +1,17 @@
 """Budget service layer for Bagel."""
 
+from dataclasses import replace
 import sqlite3
 
 from database.budget_repository import (
+    delete_budget as delete_budget_record,
     fetch_budget,
     fetch_budgets,
+    find_budget_for_category_month,
+    insert_budget,
+    update_budget as update_budget_record,
 )
+from database.category_repository import fetch_category
 from models import BUDGET_KINDS, Budget, validate_month_key
 
 
@@ -19,6 +25,34 @@ class BudgetService:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
+    def create_budget(
+        self,
+        *,
+        month: str,
+        category_id: int,
+        amount_paise: int,
+        include_descendants: bool = False,
+    ) -> Budget:
+        """Validate and persist a fixed-amount spending budget."""
+        validate_month_key(month)
+        self._validate_category(category_id)
+        self._ensure_available_slot(
+            month,
+            category_id,
+            budget_id=None,
+        )
+        budget = Budget(
+            id=None,
+            month=month,
+            amount_paise=amount_paise,
+            category_id=category_id,
+            kind="spending",
+            include_descendants=include_descendants,
+        )
+        with self._connection:
+            budget_id = insert_budget(self._connection, budget)
+        return replace(budget, id=budget_id)
+
     def get_budget(self, budget_id: int) -> Budget:
         """Return one budget or raise when the identifier is missing."""
         self._validate_budget_id(budget_id)
@@ -26,6 +60,47 @@ class BudgetService:
         if budget is None:
             raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
         return budget
+
+    def update_budget(
+        self,
+        budget_id: int,
+        *,
+        month: str,
+        category_id: int,
+        amount_paise: int,
+        include_descendants: bool = False,
+    ) -> Budget:
+        """Validate and persist changes to an existing fixed spending budget."""
+        self._validate_budget_id(budget_id)
+        existing = self.get_budget(budget_id)
+        if existing.kind != "spending":
+            raise ValueError("Only spending budgets can be edited with this form.")
+        validate_month_key(month)
+        self._validate_category(category_id)
+        self._ensure_available_slot(
+            month,
+            category_id,
+            budget_id=budget_id,
+        )
+        updated = Budget(
+            id=budget_id,
+            month=month,
+            amount_paise=amount_paise,
+            category_id=category_id,
+            kind=existing.kind,
+            include_descendants=include_descendants,
+        )
+        with self._connection:
+            if not update_budget_record(self._connection, updated):
+                raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
+        return updated
+
+    def delete_budget(self, budget_id: int) -> None:
+        """Delete an existing budget or raise when the identifier is missing."""
+        self._validate_budget_id(budget_id)
+        with self._connection:
+            if not delete_budget_record(self._connection, budget_id):
+                raise BudgetNotFoundError(f"Budget {budget_id} does not exist.")
 
     def list_budgets(
         self,
@@ -46,6 +121,36 @@ class BudgetService:
             month=month,
             kind=kind,
         )
+
+    def _validate_category(self, category_id: int) -> None:
+        if (
+            not isinstance(category_id, int)
+            or isinstance(category_id, bool)
+            or category_id <= 0
+        ):
+            raise ValueError("Category id must be a positive integer.")
+        category = fetch_category(self._connection, category_id)
+        if category is None:
+            raise ValueError("Category does not exist.")
+        if category.is_archived:
+            raise ValueError("Category is archived.")
+
+    def _ensure_available_slot(
+        self,
+        month: str,
+        category_id: int,
+        *,
+        budget_id: int | None,
+    ) -> None:
+        existing = find_budget_for_category_month(
+            self._connection,
+            month,
+            category_id,
+        )
+        if existing is not None and existing.id != budget_id:
+            raise ValueError(
+                "A budget for this category and month already exists."
+            )
 
     @staticmethod
     def _validate_budget_id(budget_id: int) -> None:

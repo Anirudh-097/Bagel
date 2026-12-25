@@ -82,3 +82,155 @@ def test_budget_service_rejects_missing_and_invalid_records(
         service.list_budgets(month="2026-13")
     with pytest.raises(ValueError, match="kind"):
         service.list_budgets(kind="other")
+
+
+def _seed_budget_categories(connection: sqlite3.Connection) -> dict[str, int]:
+    names = ("Food", "Groceries", "Travel")
+    category_ids: dict[str, int] = {}
+    for name in names:
+        cursor = connection.execute(
+            "INSERT INTO categories (name, nature) VALUES (?, ?)",
+            (name, "need" if name != "Travel" else "want"),
+        )
+        assert cursor.lastrowid is not None
+        category_ids[name] = int(cursor.lastrowid)
+    connection.commit()
+    return category_ids
+
+
+def test_create_update_and_delete_fixed_monthly_budget(
+    connection: sqlite3.Connection,
+) -> None:
+    category_ids = _seed_budget_categories(connection)
+    service = BudgetService(connection)
+
+    created = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Groceries"],
+        amount_paise=500000,
+        include_descendants=False,
+    )
+    assert created.id is not None
+    assert created.month == "2026-12"
+    assert created.amount_paise == 500000
+    assert created.kind == "spending"
+
+    updated = service.update_budget(
+        created.id,
+        month="2027-01",
+        category_id=category_ids["Food"],
+        amount_paise=650000,
+        include_descendants=True,
+    )
+    assert updated == Budget(
+        id=created.id,
+        month="2027-01",
+        amount_paise=650000,
+        category_id=category_ids["Food"],
+        kind="spending",
+        include_descendants=True,
+    )
+    assert service.list_budgets(month="2026-12") == []
+    assert service.list_budgets(month="2027-01") == [updated]
+
+    service.delete_budget(created.id)
+    assert service.list_budgets(month="2027-01") == []
+    with pytest.raises(BudgetNotFoundError):
+        service.delete_budget(created.id)
+
+
+def test_create_budget_validates_amount_month_and_category(
+    connection: sqlite3.Connection,
+) -> None:
+    category_ids = _seed_budget_categories(connection)
+    archived_id = connection.execute(
+        "INSERT INTO categories (name, nature, is_archived) VALUES ('Old', 'need', 1)"
+    ).lastrowid
+    assert archived_id is not None
+    connection.commit()
+    service = BudgetService(connection)
+
+    with pytest.raises(ValueError, match="positive integer"):
+        service.create_budget(
+            month="2026-12",
+            category_id=category_ids["Groceries"],
+            amount_paise=0,
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        service.create_budget(
+            month="2026-12",
+            category_id=category_ids["Groceries"],
+            amount_paise=10.5,  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        service.create_budget(
+            month="2026-13",
+            category_id=category_ids["Groceries"],
+            amount_paise=1000,
+        )
+    with pytest.raises(ValueError, match="does not exist"):
+        service.create_budget(
+            month="2026-12",
+            category_id=999,
+            amount_paise=1000,
+        )
+    with pytest.raises(ValueError, match="archived"):
+        service.create_budget(
+            month="2026-12",
+            category_id=int(archived_id),
+            amount_paise=1000,
+        )
+
+
+def test_budget_slot_is_unique_per_category_and_month(
+    connection: sqlite3.Connection,
+) -> None:
+    category_ids = _seed_budget_categories(connection)
+    service = BudgetService(connection)
+    groceries = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Groceries"],
+        amount_paise=100000,
+    )
+    travel = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Travel"],
+        amount_paise=200000,
+    )
+    same_category_other_month = service.create_budget(
+        month="2027-01",
+        category_id=category_ids["Groceries"],
+        amount_paise=100000,
+    )
+
+    with pytest.raises(ValueError, match="already exists"):
+        service.create_budget(
+            month="2026-12",
+            category_id=category_ids["Groceries"],
+            amount_paise=150000,
+        )
+    assert travel.id is not None and groceries.id is not None
+    with pytest.raises(ValueError, match="already exists"):
+        service.update_budget(
+            travel.id,
+            month="2026-12",
+            category_id=category_ids["Groceries"],
+            amount_paise=250000,
+        )
+    assert service.get_budget(travel.id).category_id == category_ids["Travel"]
+
+    same_budget = service.update_budget(
+        groceries.id,
+        month="2026-12",
+        category_id=category_ids["Groceries"],
+        amount_paise=120000,
+    )
+    assert same_budget.amount_paise == 120000
+    assert same_category_other_month.id is not None
+    with pytest.raises(BudgetNotFoundError):
+        service.update_budget(
+            999,
+            month="2026-12",
+            category_id=category_ids["Travel"],
+            amount_paise=1000,
+        )
