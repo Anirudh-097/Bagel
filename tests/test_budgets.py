@@ -5,7 +5,12 @@ import sqlite3
 import pytest
 
 from database.budget_repository import insert_budget
-from models import Budget, month_date_bounds, validate_month_key
+from models import (
+    Budget,
+    BudgetProgress,
+    month_date_bounds,
+    validate_month_key,
+)
 from services.budget_service import BudgetNotFoundError, BudgetService
 
 
@@ -423,3 +428,108 @@ def test_period_spending_can_include_descendant_categories(
             month="2026-12",
             category_id=999,
         )
+
+
+def test_budget_progress_reports_remaining_and_overspend_status(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    travel_id = category_ids["Travel"]
+    service = BudgetService(connection)
+    groceries_budget = service.create_budget(
+        month="2026-12",
+        category_id=groceries_id,
+        amount_paise=100000,
+    )
+    travel_budget = service.create_budget(
+        month="2026-12",
+        category_id=travel_id,
+        amount_paise=50000,
+    )
+    assert groceries_budget.id is not None and travel_budget.id is not None
+    service.create_budget(
+        month="2027-01",
+        category_id=groceries_id,
+        amount_paise=99999,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=60000,
+        occurred_on="2026-12-05",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=75000,
+        occurred_on="2026-12-06",
+        category_id=travel_id,
+    )
+    connection.commit()
+
+    groceries_progress = service.get_budget_progress(groceries_budget.id)
+    assert groceries_progress == BudgetProgress(
+        budget=groceries_budget,
+        limit_paise=100000,
+        spent_paise=60000,
+    )
+    assert groceries_progress.remaining_paise == 40000
+    assert groceries_progress.is_exceeded is False
+    assert groceries_progress.used_percent == 60
+    assert groceries_progress.status == "under"
+
+    travel_progress = service.get_budget_progress(travel_budget.id)
+    assert travel_progress.remaining_paise == -25000
+    assert travel_progress.is_exceeded is True
+    assert travel_progress.used_percent == 150
+    assert travel_progress.status == "exceeded"
+
+    listed = service.list_budget_progress("2026-12")
+    assert [item.budget.id for item in listed] == [
+        groceries_budget.id,
+        travel_budget.id,
+    ]
+    assert service.list_budget_progress("2026-11") == []
+
+
+def test_budget_progress_at_exact_limit_is_reached_not_exceeded(
+    connection: sqlite3.Connection,
+) -> None:
+    account_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    assert account_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    service = BudgetService(connection)
+    budget = service.create_budget(
+        month="2026-12",
+        category_id=groceries_id,
+        amount_paise=50000,
+    )
+    assert budget.id is not None
+    _insert_transaction(
+        connection,
+        account_id=int(account_id),
+        transaction_type="expense",
+        amount_paise=50000,
+        occurred_on="2026-12-10",
+        category_id=groceries_id,
+    )
+    connection.commit()
+
+    progress = service.get_budget_progress(budget.id)
+
+    assert progress.spent_paise == 50000
+    assert progress.remaining_paise == 0
+    assert progress.is_exceeded is False
+    assert progress.status == "reached"
+    assert progress.used_percent == 100

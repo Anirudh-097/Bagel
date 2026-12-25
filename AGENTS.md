@@ -407,7 +407,7 @@ progress.
     Commit: `feat(budgets): manage fixed monthly budgets`
 -   [x] Calculate actual spending for a budget period.\
     Commit: `feat(budgets): calculate period spending`
--   [ ] Calculate remaining budget and overspend status.\
+-   [x] Calculate remaining budget and overspend status.\
     Commit: `feat(budgets): calculate remaining budget`
 -   [ ] Add budget progress bars and warning states.\
     Commit: `feat(ui): display budget progress`

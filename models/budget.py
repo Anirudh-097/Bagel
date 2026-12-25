@@ -71,3 +71,55 @@ class Budget:
                 raise ValueError("Savings targets cannot have a category.")
             if self.include_descendants:
                 raise ValueError("Savings targets cannot include descendants.")
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetProgress:
+    """Derived spending progress for one monthly spending budget."""
+
+    budget: Budget
+    limit_paise: int
+    spent_paise: int
+
+    def __post_init__(self) -> None:
+        if self.budget.kind != "spending":
+            raise ValueError("Budget progress applies only to spending budgets.")
+        for field_name, value in (
+            ("limit_paise", self.limit_paise),
+            ("spent_paise", self.spent_paise),
+        ):
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value < 0
+            ):
+                raise ValueError(
+                    f"{field_name} must be a non-negative integer in paise."
+                )
+
+    @property
+    def remaining_paise(self) -> int:
+        """Return limit minus actual spending; negative means exceeded."""
+        return self.limit_paise - self.spent_paise
+
+    @property
+    def is_exceeded(self) -> bool:
+        """Return whether actual spending is over the budget limit."""
+        return self.remaining_paise < 0
+
+    @property
+    def used_percent(self) -> int:
+        """Return the integer percentage of the limit spent."""
+        if self.limit_paise == 0:
+            return 100 if self.spent_paise > 0 else 0
+        return self.spent_paise * 100 // self.limit_paise
+
+    @property
+    def status(self) -> str:
+        """Return the overspend status for display and warnings."""
+        remaining = self.remaining_paise
+        if remaining < 0:
+            return "exceeded"
+        if remaining == 0:
+            return "reached"
+        return "under"

@@ -16,6 +16,7 @@ from database.category_repository import fetch_category
 from models import (
     BUDGET_KINDS,
     Budget,
+    BudgetProgress,
     month_date_bounds,
     validate_month_key,
 )
@@ -146,6 +147,48 @@ class BudgetService:
             category_id=budget.category_id,
             include_descendants=budget.include_descendants,
         )
+
+    def get_budget_progress(self, budget_id: int) -> BudgetProgress:
+        """Return limit, spending, remaining amount and status for a budget."""
+        budget = self.get_budget(budget_id)
+        if budget.kind != "spending" or budget.category_id is None:
+            raise ValueError("Savings targets are not spending budgets.")
+        if budget.amount_paise is None:
+            raise ValueError("Budget amount is not fixed.")
+        return BudgetProgress(
+            budget=budget,
+            limit_paise=budget.amount_paise,
+            spent_paise=self.calculate_budget_spending(budget_id),
+        )
+
+    def list_budget_progress(self, month: str) -> list[BudgetProgress]:
+        """Return spending budget progress for a month ordered by category."""
+        validate_month_key(month)
+        budgets = self.list_budgets(month=month, kind="spending")
+        progress: list[BudgetProgress] = []
+        for budget in budgets:
+            if budget.id is None or budget.amount_paise is None:
+                continue
+            spent = self.calculate_budget_spending(budget.id)
+            progress.append(
+                BudgetProgress(
+                    budget=budget,
+                    limit_paise=budget.amount_paise,
+                    spent_paise=spent,
+                )
+            )
+
+        def sort_key(item: BudgetProgress) -> tuple[str, int]:
+            category_id = item.budget.category_id
+            category = (
+                fetch_category(self._connection, category_id)
+                if category_id is not None
+                else None
+            )
+            name = category.name.casefold() if category is not None else ""
+            return (name, item.budget.id or 0)
+
+        return sorted(progress, key=sort_key)
 
     def list_budgets(
         self,
