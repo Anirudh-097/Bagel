@@ -214,6 +214,15 @@ BudgetFormScreen {
     height: 1fr;
 }
 
+.section-title {
+    color: $accent;
+    text-style: bold;
+}
+
+.chart-block {
+    margin-bottom: 1;
+}
+
 #categories-table,
 #budgets-table {
     height: 1fr;

@@ -13,6 +13,7 @@ from models import shift_month_key
 from screens.base import BaseScreen
 from services.analytics_service import AnalyticsService
 from services.money import format_paise
+from widgets.spending_chart import format_category_breakdown
 from widgets.summary_card import SummaryCard
 
 
@@ -47,7 +48,17 @@ class DashboardScreen(BaseScreen):
                 yield SummaryCard("Balance", id="summary-balance")
             with VerticalScroll(id="dashboard-body"):
                 yield Static(
-                    "Category breakdown and daily spending chart will appear here.",
+                    "Spending by category",
+                    classes="section-title",
+                )
+                yield Static(
+                    "No spending recorded for this month.",
+                    id="category-breakdown-empty",
+                    classes="empty-state",
+                )
+                yield Static("", id="category-breakdown", classes="chart-block")
+                yield Static(
+                    "Daily spending chart will appear here.",
                     id="dashboard-placeholder",
                     classes="panel-hint",
                 )
@@ -77,6 +88,7 @@ class DashboardScreen(BaseScreen):
     def _refresh_dashboard(self) -> bool:
         try:
             summary = self._service.calculate_monthly_summary(self._month)
+            breakdown = self._service.aggregate_spending_by_category(self._month)
         except (ValueError, sqlite3.Error) as exc:
             self.notify(str(exc), severity="error")
             return False
@@ -104,6 +116,22 @@ class DashboardScreen(BaseScreen):
             tone=balance_tone,
             label=balance_label,
         )
+
+        breakdown_display = self.query_one("#category-breakdown", Static)
+        breakdown_empty = self.query_one("#category-breakdown-empty", Static)
+        if breakdown:
+            breakdown_display.update(
+                format_category_breakdown(
+                    breakdown,
+                    total_paise=summary.expense_paise,
+                )
+            )
+            breakdown_display.set_class(False, "hidden")
+            breakdown_empty.set_class(True, "hidden")
+        else:
+            breakdown_display.update("")
+            breakdown_display.set_class(True, "hidden")
+            breakdown_empty.set_class(False, "hidden")
         return True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

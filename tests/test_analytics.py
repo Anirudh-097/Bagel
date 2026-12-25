@@ -11,6 +11,10 @@ from main import BagelApp
 from models import DailySpending, MonthlySummary, shift_month_key
 from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
+from widgets.spending_chart import (
+    format_category_breakdown,
+    format_share_bar,
+)
 from widgets.summary_card import SummaryCard
 
 
@@ -555,5 +559,119 @@ def test_dashboard_summary_cards_handle_empty_month_with_break_even_balance() ->
             assert balance_card.value == "₹0.00"
             assert "Break even" in balance_card.label
             assert balance_card.tone == "neutral"
+
+    asyncio.run(run_app())
+
+
+def test_category_breakdown_formatting_bars_and_truncation(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    long_category = connection.execute(
+        "INSERT INTO categories (name, nature) VALUES (?, 'want')",
+        ("A very long category name for truncation",),
+    ).lastrowid
+    assert long_category is not None
+    for category_id, amount in (
+        (ids["Groceries"], 6000),
+        (ids["Dining Out"], 3000),
+        (int(long_category), 1000),
+    ):
+        _insert_transaction(
+            connection,
+            account_id=ids["Cash"],
+            transaction_type="expense",
+            amount_paise=amount,
+            occurred_on="2026-12-02",
+            category_id=category_id,
+        )
+    connection.commit()
+    breakdown = AnalyticsService(connection).aggregate_spending_by_category(
+        "2026-12"
+    )
+    rendered = format_category_breakdown(
+        breakdown,
+        total_paise=10000,
+        bar_width=10,
+        label_width=28,
+    )
+    lines = rendered.splitlines()
+    assert len(lines) == 3
+    assert "Groceries" in lines[0]
+    assert "₹60.00" in lines[0]
+    assert " 60%  ██████░░░░" in lines[0]
+    assert "Dining Out" in lines[1]
+    assert " 30%  ███░░░░░░░" in lines[1]
+    assert "A very long category name f…" in lines[2]
+    assert " 10%  █░░░░░░░░░" in lines[2]
+    assert format_share_bar(0) == "░░░░░░░░░░"
+    assert format_share_bar(1) == "█░░░░░░░░░"
+    assert format_share_bar(100) == "██████████"
+    assert format_share_bar(150) == "██████████"
+    with pytest.raises(ValueError, match="Percent"):
+        format_share_bar(True)
+    with pytest.raises(ValueError, match="width"):
+        format_share_bar(50, width=0)
+    with pytest.raises(ValueError, match="Total"):
+        format_category_breakdown(breakdown, total_paise=-1)
+    with pytest.raises(ValueError, match="Label width"):
+        format_category_breakdown(breakdown, total_paise=100, label_width=3)
+
+
+def test_dashboard_category_breakdown_updates_with_month() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        month = date.today().strftime("%Y-%m")
+        next_month = shift_month_key(month, 1)
+        account = app.transaction_service.list_accounts()[0]
+        assert account.id is not None
+        categories = {
+            category.name: category
+            for category in app.transaction_service.list_categories()
+        }
+        groceries = categories["Groceries"]
+        dining = categories["Dining Out"]
+        assert groceries.id is not None and dining.id is not None
+        for category_id, amount, day in (
+            (groceries.id, 30000, f"{month}-01"),
+            (dining.id, 60000, f"{month}-02"),
+        ):
+            app.transaction_service.create_transaction(
+                account_id=account.id,
+                type="expense",
+                amount_paise=amount,
+                occurred_on=day,
+                category_id=category_id,
+            )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            breakdown = screen.query_one("#category-breakdown", Static)
+            empty = screen.query_one("#category-breakdown-empty", Static)
+            text = str(breakdown.render())
+            assert "Lifestyle / Dining Out" in text
+            assert "₹600.00" in text
+            assert "66%" in text
+            assert "██████░░░░" in text
+            assert "Daily Living / Groceries" in text
+            assert "₹300.00" in text
+            assert "33%" in text
+            assert text.index("Dining Out") < text.index("Groceries")
+            assert breakdown.has_class("hidden") is False
+            assert empty.has_class("hidden") is True
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert screen.month == next_month
+            assert breakdown.has_class("hidden") is True
+            assert empty.has_class("hidden") is False
+            assert "No spending" in str(empty.render())
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert "₹600.00" in str(breakdown.render())
+            assert breakdown.has_class("hidden") is False
 
     asyncio.run(run_app())

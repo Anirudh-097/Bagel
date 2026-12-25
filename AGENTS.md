@@ -440,7 +440,7 @@ visualisations.
     Commit: `feat(ui): add dashboard month navigation`
 -   [x] Add summary cards for income, spending and balance.\
     Commit: `feat(ui): add dashboard summary cards`
--   [ ] Add category breakdown visualisation.\
+-   [x] Add category breakdown visualisation.\
     Commit: `feat(ui): add category spending breakdown`
 -   [ ] Add daily spending trajectory visualisation.\
     Commit: `feat(ui): add daily spending chart`
