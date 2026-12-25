@@ -13,6 +13,7 @@ from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
+from services.analytics_service import AnalyticsService
 from services.budget_service import BudgetService
 from services.category_service import CategoryService
 from services.transaction_service import TransactionService
@@ -73,6 +74,7 @@ class BagelApp(App[None]):
         self.transaction_service = TransactionService(self._connection)
         self.category_service = CategoryService(self._connection)
         self.budget_service = BudgetService(self._connection)
+        self.analytics_service = AnalyticsService(self._connection)
 
     def on_mount(self) -> None:
         self.push_screen("dashboard")

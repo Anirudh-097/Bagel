@@ -11,7 +11,6 @@ from screens.categories import CategoriesScreen
 from screens.dashboard import DashboardScreen
 from screens.help import HelpScreen
 from screens.transactions import TransactionsScreen
-from widgets.placeholder_panel import PlaceholderPanel
 
 
 def test_app_starts_on_dashboard() -> None:
@@ -29,7 +28,8 @@ def test_app_starts_on_dashboard() -> None:
             assert app.screen.query_one(Footer) is not None
             assert isinstance(app.screen, DashboardScreen)
             assert app.screen.query_one("#primary-navigation") is not None
-            assert app.screen.query_one(PlaceholderPanel) is not None
+            assert app.screen.query_one("#dashboard-toolbar") is not None
+            assert app.screen.query_one("#dashboard-month-label") is not None
 
     asyncio.run(run_app())
 
@@ -51,7 +51,7 @@ def test_navigation_buttons_switch_primary_screens() -> None:
                 if screen_id in ("transactions", "budgets", "categories"):
                     assert app.screen.query_one(DataTable) is not None
                 else:
-                    assert app.screen.query_one(PlaceholderPanel) is not None
+                    assert app.screen.query_one("#dashboard-toolbar") is not None
 
     asyncio.run(run_app())
 
@@ -77,7 +77,7 @@ def test_keyboard_navigation_switches_primary_screens() -> None:
                 ):
                     assert app.screen.query_one(DataTable) is not None
                 else:
-                    assert app.screen.query_one(PlaceholderPanel) is not None
+                    assert app.screen.query_one("#dashboard-toolbar") is not None
 
     asyncio.run(run_app())
 

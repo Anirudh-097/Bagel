@@ -203,3 +203,15 @@ def list_categories(
         parameters,
     ).fetchall()
     return [_row_to_category(row) for row in rows]
+
+
+def list_all_categories(connection: sqlite3.Connection) -> list[Category]:
+    """Return active and archived categories for historical reporting."""
+    rows = connection.execute(
+        """
+        SELECT id, name, nature, parent_id, is_archived
+        FROM categories
+        ORDER BY name COLLATE NOCASE, id
+        """
+    ).fetchall()
+    return [_row_to_category(row) for row in rows]

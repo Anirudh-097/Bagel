@@ -73,6 +73,32 @@ This launches the Bagel terminal interface.
 
 Bagel creates and seeds its local database automatically on first launch.
 
+## Using the dashboard
+
+1. Press `1` or select **Dashboard** in the navigation bar to open the
+   current month's overview.
+2. Use **Prev (P)** / **Next (N)** (or press `P` / `N`) to move between
+   calendar months, including across year boundaries.
+3. The summary cards show monthly income, spending and net cash flow
+   (income minus expenses, not an account balance). Transfers are excluded
+   from both income and spending. The balance card includes a text status
+   such as Surplus, Deficit or Break even.
+4. **Spending by category** shows each category's amount, share of monthly
+   spending and a text bar, ordered from highest to lowest spending.
+   Categories with no spending show an empty-state message.
+5. **Daily spending trajectory** shows one mark per calendar day, including
+   days with no spending, plus the peak day, zero-spend day count and total.
+6. **Savings and wants progress** shows bars and status labels for the
+   selected month. Savings progress uses monthly net cash flow and a savings
+   target set on the Budgets screen; savings targets are never subtracted as
+   expenses. Wants progress tracks expenses classified as `want` (using a
+   transaction's override when present) against budgets for `want`
+   categories, without double-counting a child budget already covered by a
+   parent budget with subcategories included.
+7. **Recent transactions** lists up to five transactions from the selected
+   month, newest first, including transfers (shown without a plus or minus
+   sign).
+
 ## Using transactions
 
 1. Press `2` or select **Transactions** in the navigation bar.
@@ -138,7 +164,7 @@ Bagel creates and seeds its local database automatically on first launch.
 | `E` | Edit the selected transaction, category or budget |
 | `D` | Delete the selected transaction, category or budget after confirmation |
 | `S` / `X` | Set or edit / clear the savings target on the Budgets screen |
-| `P` / `N` | Move to the previous / next month on the Budgets screen |
+| `P` / `N` | Move to the previous / next month on the Dashboard and Budgets screens |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |

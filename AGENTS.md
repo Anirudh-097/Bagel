@@ -430,23 +430,23 @@ amounts and clear overspending states without double-counting savings.
 **Outcome:** The dashboard provides trustworthy summaries and spending
 visualisations.
 
--   [ ] Implement monthly income, expense and balance summaries.\
+-   [x] Implement monthly income, expense and balance summaries.\
     Commit: `feat(analytics): calculate monthly summary`
--   [ ] Implement category-wise spending aggregation.\
+-   [x] Implement category-wise spending aggregation.\
     Commit: `feat(analytics): aggregate spending by category`
--   [ ] Implement daily spending series including zero-spend days.\
+-   [x] Implement daily spending series including zero-spend days.\
     Commit: `feat(analytics): build daily spending series`
--   [ ] Implement previous-month and next-month navigation.\
+-   [x] Implement previous-month and next-month navigation.\
     Commit: `feat(ui): add dashboard month navigation`
--   [ ] Add summary cards for income, spending and balance.\
+-   [x] Add summary cards for income, spending and balance.\
     Commit: `feat(ui): add dashboard summary cards`
--   [ ] Add category breakdown visualisation.\
+-   [x] Add category breakdown visualisation.\
     Commit: `feat(ui): add category spending breakdown`
--   [ ] Add daily spending trajectory visualisation.\
+-   [x] Add daily spending trajectory visualisation.\
     Commit: `feat(ui): add daily spending chart`
--   [ ] Add savings and wants progress indicators.\
+-   [x] Add savings and wants progress indicators.\
     Commit: `feat(ui): add savings and wants progress`
--   [ ] Test analytics against known transaction fixtures.\
+-   [x] Test analytics against known transaction fixtures.\
     Commit: `test(analytics): cover monthly and daily reports`
 
 **Done when:** Dashboard totals reconcile with transaction history and

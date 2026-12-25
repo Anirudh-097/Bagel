@@ -148,6 +148,7 @@ BudgetFormScreen {
     display: none;
 }
 
+.dashboard-panel,
 .transactions-panel,
 .categories-panel,
 .budgets-panel {
@@ -155,15 +156,79 @@ BudgetFormScreen {
     padding: 1 2;
 }
 
+#dashboard-toolbar,
 #categories-toolbar,
 #budgets-toolbar {
     height: 1;
     margin-bottom: 1;
 }
 
+#dashboard-toolbar Button,
 #categories-toolbar Button,
 #budgets-toolbar Button {
     margin-left: 1;
+}
+
+#dashboard-summary-cards {
+    height: 4;
+    margin-bottom: 1;
+}
+
+.summary-card {
+    width: 1fr;
+    height: 4;
+    margin-right: 1;
+    padding: 0 1;
+    border: round $surface;
+    background: $surface;
+    color: $foreground;
+    text-style: bold;
+    content-align: center middle;
+}
+
+#summary-balance {
+    margin-right: 0;
+}
+
+.summary-card-neutral {
+    border: round $primary;
+    color: $foreground;
+}
+
+.summary-card-positive {
+    border: round $success;
+    color: $success;
+}
+
+.summary-card-warning {
+    border: round $warning;
+    color: $warning;
+}
+
+.summary-card-negative {
+    border: round $error;
+    color: $error;
+}
+
+#dashboard-body {
+    height: 1fr;
+}
+
+.section-title {
+    color: $accent;
+    text-style: bold;
+}
+
+.chart-block {
+    margin-bottom: 1;
+}
+
+.progress-block {
+    width: 1fr;
+    height: auto;
+    margin-bottom: 1;
+    padding: 0 1;
+    background: $surface;
 }
 
 #categories-table,
