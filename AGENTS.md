@@ -432,7 +432,7 @@ visualisations.
 
 -   [x] Implement monthly income, expense and balance summaries.\
     Commit: `feat(analytics): calculate monthly summary`
--   [ ] Implement category-wise spending aggregation.\
+-   [x] Implement category-wise spending aggregation.\
     Commit: `feat(analytics): aggregate spending by category`
 -   [ ] Implement daily spending series including zero-spend days.\
     Commit: `feat(analytics): build daily spending series`

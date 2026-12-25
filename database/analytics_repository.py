@@ -29,3 +29,28 @@ def sum_income_and_expenses_in_period(
         (date_from, date_to),
     ).fetchone()
     return int(row["income_paise"]), int(row["expense_paise"])
+
+
+def sum_expenses_by_category_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+) -> list[tuple[int, int]]:
+    """Return (category_id, spent_paise) pairs for expenses in a period."""
+    rows = connection.execute(
+        """
+        SELECT category_id, COALESCE(SUM(amount_paise), 0) AS spent_paise
+        FROM transactions
+        WHERE type = 'expense'
+          AND occurred_on >= ?
+          AND occurred_on < ?
+        GROUP BY category_id
+        HAVING SUM(amount_paise) > 0
+        """,
+        (date_from, date_to),
+    ).fetchall()
+    return [
+        (int(row["category_id"]), int(row["spent_paise"]))
+        for row in rows
+    ]

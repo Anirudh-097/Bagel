@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from models import MonthlySummary
+from models import CategorySpending, MonthlySummary
 from services.analytics_service import AnalyticsService
 
 
@@ -209,3 +209,93 @@ def test_monthly_summary_reports_negative_balance_when_expenses_exceed_income(
     assert summary.income_paise == 25000
     assert summary.expense_paise == 45000
     assert summary.balance_paise == -20000
+
+
+def test_category_spending_aggregation_uses_hierarchy_and_excludes_transfers(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    lifestyle_id = connection.execute(
+        "INSERT INTO categories (name, nature) VALUES ('Lifestyle', 'want')"
+    ).lastrowid
+    assert lifestyle_id is not None
+    connection.execute(
+        "UPDATE categories SET parent_id = ? WHERE id = ?",
+        (int(lifestyle_id), ids["Dining Out"]),
+    )
+    archived_id = connection.execute(
+        """
+        INSERT INTO categories (name, nature, is_archived)
+        VALUES ('Old Hobby', 'want', 1)
+        """
+    ).lastrowid
+    assert archived_id is not None
+    connection.commit()
+
+    for account_id, category_id, amount, day in (
+        (ids["Cash"], ids["Groceries"], 20000, "2026-12-02"),
+        (ids["Bank"], ids["Groceries"], 5000, "2026-12-10"),
+        (ids["Cash"], ids["Dining Out"], 30000, "2026-12-04"),
+        (ids["Bank"], int(archived_id), 10000, "2026-12-08"),
+    ):
+        _insert_transaction(
+            connection,
+            account_id=account_id,
+            transaction_type="expense",
+            amount_paise=amount,
+            occurred_on=day,
+            category_id=category_id,
+        )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=500000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="transfer",
+        amount_paise=500000,
+        occurred_on="2026-12-05",
+        transfer_account_id=ids["Bank"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=100000,
+        occurred_on="2027-01-01",
+        category_id=ids["Groceries"],
+    )
+    connection.commit()
+
+    service = AnalyticsService(connection)
+    breakdown = service.aggregate_spending_by_category("2026-12")
+
+    assert [
+        (item.category_name, item.path, item.nature, item.spent_paise)
+        for item in breakdown
+    ] == [
+        ("Dining Out", "Lifestyle / Dining Out", "want", 30000),
+        ("Groceries", "Groceries", "need", 25000),
+        ("Old Hobby", "Old Hobby", "want", 10000),
+    ]
+    assert [item.category_id for item in breakdown] == [
+        ids["Dining Out"],
+        ids["Groceries"],
+        int(archived_id),
+    ]
+    assert sum(item.spent_paise for item in breakdown) == 65000
+    assert sum(item.spent_paise for item in breakdown) == (
+        service.calculate_monthly_summary("2026-12").expense_paise
+    )
+    assert breakdown[0].share_percent_of(65000) == 46
+    assert breakdown[0].share_percent_of(0) == 0
+    assert service.aggregate_spending_by_category("2027-02") == []
+
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        service.aggregate_spending_by_category("2026-13")
+    with pytest.raises(ValueError, match="non-negative"):
+        breakdown[0].share_percent_of(-1)
