@@ -138,7 +138,7 @@ Bagel creates and seeds its local database automatically on first launch.
 | `E` | Edit the selected transaction, category or budget |
 | `D` | Delete the selected transaction, category or budget after confirmation |
 | `S` / `X` | Set or edit / clear the savings target on the Budgets screen |
-| `P` / `N` | Move to the previous / next month on the Budgets screen |
+| `P` / `N` | Move to the previous / next month on the Dashboard and Budgets screens |
 | `?` | Open or close the help view |
 | `Esc` | Close the help view or cancel a dialog |
 | `q` | Quit Bagel |

@@ -14,7 +14,7 @@ SHORTCUTS: tuple[tuple[str, str], ...] = (
     ("E", "Edit selected transaction, category or budget"),
     ("D", "Delete selected transaction, category or budget"),
     ("S / X", "Set or edit / clear the savings target on the Budgets screen"),
-    ("P / N", "Previous / next month on the Budgets screen"),
+    ("P / N", "Previous / next month on the Dashboard and Budgets screens"),
     ("?", "Open or close this help view"),
     ("Esc", "Close this help view"),
     ("q", "Quit Bagel"),

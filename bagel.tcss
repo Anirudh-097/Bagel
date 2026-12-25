@@ -148,6 +148,7 @@ BudgetFormScreen {
     display: none;
 }
 
+.dashboard-panel,
 .transactions-panel,
 .categories-panel,
 .budgets-panel {
@@ -155,12 +156,14 @@ BudgetFormScreen {
     padding: 1 2;
 }
 
+#dashboard-toolbar,
 #categories-toolbar,
 #budgets-toolbar {
     height: 1;
     margin-bottom: 1;
 }
 
+#dashboard-toolbar Button,
 #categories-toolbar Button,
 #budgets-toolbar Button {
     margin-left: 1;

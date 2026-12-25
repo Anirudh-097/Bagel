@@ -1,10 +1,15 @@
 """Tests for dashboard analytics calculations."""
 
+import asyncio
+from datetime import date
 import sqlite3
 
 import pytest
+from textual.widgets import Static
 
-from models import CategorySpending, DailySpending, MonthlySummary
+from main import BagelApp
+from models import DailySpending, MonthlySummary, shift_month_key
+from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
 
 
@@ -396,3 +401,63 @@ def test_daily_spending_rejects_invalid_dates(day: str) -> None:
 def test_daily_spending_rejects_negative_amount() -> None:
     with pytest.raises(ValueError, match="non-negative"):
         DailySpending(date="2026-12-01", spent_paise=-1)
+
+
+def test_dashboard_month_navigation_updates_selected_month() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            current_month = date.today().strftime("%Y-%m")
+            assert screen.month == current_month
+            label = screen.query_one("#dashboard-month-label", Static)
+            assert current_month in str(label.render())
+
+            await pilot.press("n")
+            await pilot.pause()
+            next_month = shift_month_key(current_month, 1)
+            assert screen.month == next_month
+            assert next_month in str(label.render())
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert screen.month == current_month
+
+            await pilot.click("#dashboard-prev-month")
+            await pilot.pause()
+            assert screen.month == shift_month_key(current_month, -1)
+            assert shift_month_key(current_month, -1) in str(label.render())
+
+            await pilot.click("#dashboard-next-month")
+            await pilot.pause()
+            assert screen.month == current_month
+
+    asyncio.run(run_app())
+
+
+def test_dashboard_month_navigation_handles_year_boundary() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            screen._month = "2026-12"
+            screen._update_month_label()
+            await pilot.pause()
+            await pilot.press("n")
+            await pilot.pause()
+            assert screen.month == "2027-01"
+            await pilot.press("p")
+            await pilot.pause()
+            assert screen.month == "2026-12"
+            screen._month = "2026-01"
+            screen._update_month_label()
+            await pilot.pause()
+            await pilot.press("p")
+            await pilot.pause()
+            assert screen.month == "2025-12"
+
+    asyncio.run(run_app())
