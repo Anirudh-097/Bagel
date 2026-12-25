@@ -446,7 +446,7 @@ visualisations.
     Commit: `feat(ui): add daily spending chart`
 -   [x] Add savings and wants progress indicators.\
     Commit: `feat(ui): add savings and wants progress`
--   [ ] Test analytics against known transaction fixtures.\
+-   [x] Test analytics against known transaction fixtures.\
     Commit: `test(analytics): cover monthly and daily reports`
 
 **Done when:** Dashboard totals reconcile with transaction history and

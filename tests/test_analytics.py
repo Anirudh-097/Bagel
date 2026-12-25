@@ -18,6 +18,7 @@ from models import (
 )
 from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
+from services.transaction_service import TransactionService
 from widgets.progress_indicators import (
     format_savings_progress,
     format_wants_progress,
@@ -94,6 +95,89 @@ def _seed_accounts_and_categories(
         ids[name] = int(cursor.lastrowid)
     connection.commit()
     return ids
+
+
+def _create_known_transactions(
+    service: TransactionService,
+    ids: dict[str, int],
+) -> dict[str, Transaction]:
+    """Create the deterministic two-month transaction dataset."""
+    return {
+        "jan_income_cash": service.create_transaction(
+            account_id=ids["Cash"],
+            type="income",
+            amount_paise=1_000_000,
+            occurred_on="2026-01-01",
+            note="Salary",
+        ),
+        "jan_income_bank": service.create_transaction(
+            account_id=ids["Bank"],
+            type="income",
+            amount_paise=250_050,
+            occurred_on="2026-01-31",
+            note="Interest",
+        ),
+        "jan_groceries_1": service.create_transaction(
+            account_id=ids["Cash"],
+            type="expense",
+            amount_paise=120_025,
+            occurred_on="2026-01-02",
+            category_id=ids["Groceries"],
+            note="Weekly shop",
+        ),
+        "jan_dining": service.create_transaction(
+            account_id=ids["Bank"],
+            type="expense",
+            amount_paise=50_000,
+            occurred_on="2026-01-02",
+            category_id=ids["Dining Out"],
+            note="Dinner",
+        ),
+        "jan_transfer": service.create_transaction(
+            account_id=ids["Cash"],
+            type="transfer",
+            amount_paise=100_000,
+            occurred_on="2026-01-10",
+            transfer_account_id=ids["Bank"],
+            note="Move to savings",
+        ),
+        "jan_groceries_2": service.create_transaction(
+            account_id=ids["Cash"],
+            type="expense",
+            amount_paise=30_075,
+            occurred_on="2026-01-15",
+            category_id=ids["Groceries"],
+            note="Top-up shop",
+        ),
+        "feb_rent": service.create_transaction(
+            account_id=ids["Cash"],
+            type="expense",
+            amount_paise=200_000,
+            occurred_on="2026-02-01",
+            category_id=ids["Rent"],
+            note="February rent",
+        ),
+        "feb_income": service.create_transaction(
+            account_id=ids["Cash"],
+            type="income",
+            amount_paise=100_000,
+            occurred_on="2026-02-03",
+            note="Freelance",
+        ),
+    }
+
+
+@pytest.fixture
+def known_finance_records(
+    connection: sqlite3.Connection,
+) -> tuple[dict[str, int], dict[str, Transaction]]:
+    """Seed a deterministic two-month transaction fixture."""
+    ids = _seed_accounts_and_categories(connection)
+    transactions = _create_known_transactions(
+        TransactionService(connection),
+        ids,
+    )
+    return ids, transactions
 
 
 @pytest.mark.parametrize(
@@ -1196,5 +1280,321 @@ def test_dashboard_recent_transactions_show_latest_and_update_with_month() -> No
             await pilot.pause()
             assert recent.has_class("hidden") is False
             assert f"{month}-06" in str(recent.render())
+
+    asyncio.run(run_app())
+
+
+def test_analytics_reconciles_known_transaction_fixture_across_months(
+    connection: sqlite3.Connection,
+    known_finance_records: tuple[dict[str, int], dict[str, Transaction]],
+) -> None:
+    _, _transactions = known_finance_records
+    service = AnalyticsService(connection)
+    transaction_service = TransactionService(connection)
+    history = transaction_service.list_transactions()
+
+    expected_totals = {
+        "2026-01": (1_250_050, 200_100, 1_049_950, 31),
+        "2026-02": (100_000, 200_000, -100_000, 28),
+    }
+    expected_categories = {
+        "2026-01": [("Groceries", 150_100), ("Dining Out", 50_000)],
+        "2026-02": [("Rent", 200_000)],
+    }
+    expected_non_zero_days = {
+        "2026-01": {
+            "2026-01-02": 170_025,
+            "2026-01-15": 30_075,
+        },
+        "2026-02": {"2026-02-01": 200_000},
+    }
+    for month, (income, expense, balance, day_count) in expected_totals.items():
+        month_history = [
+            transaction
+            for transaction in history
+            if transaction.occurred_on.startswith(f"{month}-")
+        ]
+        history_income = sum(
+            transaction.amount_paise
+            for transaction in month_history
+            if transaction.type == "income"
+        )
+        history_expense = sum(
+            transaction.amount_paise
+            for transaction in month_history
+            if transaction.type == "expense"
+        )
+        assert (history_income, history_expense) == (income, expense)
+
+        summary = service.calculate_monthly_summary(month)
+        assert summary == MonthlySummary(
+            month=month,
+            income_paise=income,
+            expense_paise=expense,
+        )
+        assert summary.balance_paise == balance
+
+        breakdown = service.aggregate_spending_by_category(month)
+        assert [
+            (item.category_name, item.spent_paise) for item in breakdown
+        ] == expected_categories[month]
+        assert sum(item.spent_paise for item in breakdown) == expense
+
+        series = service.build_daily_spending_series(month)
+        assert len(series) == day_count
+        assert [entry.date for entry in series] == [
+            f"{month}-{day:02d}" for day in range(1, day_count + 1)
+        ]
+        assert {
+            entry.date: entry.spent_paise
+            for entry in series
+            if entry.spent_paise > 0
+        } == expected_non_zero_days[month]
+        assert sum(entry.spent_paise for entry in series) == expense
+
+    january_breakdown = service.aggregate_spending_by_category("2026-01")
+    assert [
+        item.share_percent_of(200_100) for item in january_breakdown
+    ] == [75, 24]
+    assert (
+        service.aggregate_spending_by_category("2026-02")[0].share_percent_of(
+            200_000
+        )
+        == 100
+    )
+
+
+def test_editing_and_deleting_transactions_updates_analytics_reports(
+    connection: sqlite3.Connection,
+    known_finance_records: tuple[dict[str, int], dict[str, Transaction]],
+) -> None:
+    ids, transactions = known_finance_records
+    service = AnalyticsService(connection)
+    transaction_service = TransactionService(connection)
+    moved = transactions["jan_groceries_1"]
+    assert moved.id is not None
+
+    transaction_service.update_transaction(
+        moved.id,
+        account_id=ids["Cash"],
+        type="expense",
+        amount_paise=25_000,
+        occurred_on="2026-02-05",
+        category_id=ids["Dining Out"],
+        note="Moved from January",
+    )
+
+    january = service.calculate_monthly_summary("2026-01")
+    assert (
+        january.income_paise,
+        january.expense_paise,
+        january.balance_paise,
+    ) == (1_250_050, 80_075, 1_169_975)
+    february = service.calculate_monthly_summary("2026-02")
+    assert (
+        february.income_paise,
+        february.expense_paise,
+        february.balance_paise,
+    ) == (100_000, 225_000, -125_000)
+    assert [
+        (item.category_name, item.spent_paise)
+        for item in service.aggregate_spending_by_category("2026-01")
+    ] == [("Dining Out", 50_000), ("Groceries", 30_075)]
+    assert [
+        (item.category_name, item.spent_paise)
+        for item in service.aggregate_spending_by_category("2026-02")
+    ] == [("Rent", 200_000), ("Dining Out", 25_000)]
+    assert {
+        entry.date: entry.spent_paise
+        for entry in service.build_daily_spending_series("2026-01")
+        if entry.spent_paise > 0
+    } == {"2026-01-02": 50_000, "2026-01-15": 30_075}
+    assert {
+        entry.date: entry.spent_paise
+        for entry in service.build_daily_spending_series("2026-02")
+        if entry.spent_paise > 0
+    } == {"2026-02-01": 200_000, "2026-02-05": 25_000}
+
+    transaction_service.delete_transaction(moved.id)
+
+    assert service.calculate_monthly_summary("2026-01") == january
+    february = service.calculate_monthly_summary("2026-02")
+    assert (
+        february.income_paise,
+        february.expense_paise,
+        february.balance_paise,
+    ) == (100_000, 200_000, -100_000)
+    assert [
+        (item.category_name, item.spent_paise)
+        for item in service.aggregate_spending_by_category("2026-02")
+    ] == [("Rent", 200_000)]
+    assert {
+        entry.date: entry.spent_paise
+        for entry in service.build_daily_spending_series("2026-02")
+        if entry.spent_paise > 0
+    } == {"2026-02-01": 200_000}
+
+
+def test_dashboard_known_fixture_updates_every_widget_across_months() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        with app._connection:
+            app._connection.execute(
+                "INSERT INTO accounts (name, kind) VALUES ('Bank', 'bank')"
+            )
+        accounts = {
+            account.name: account
+            for account in app.transaction_service.list_accounts()
+        }
+        categories = {
+            category.name: category
+            for category in app.transaction_service.list_categories()
+        }
+        ids = {
+            "Cash": accounts["Cash"].id,
+            "Bank": accounts["Bank"].id,
+            "Groceries": categories["Groceries"].id,
+            "Dining Out": categories["Dining Out"].id,
+            "Rent": categories["Rent"].id,
+        }
+        assert all(value is not None for value in ids.values())
+        numeric_ids = {
+            name: int(value)
+            for name, value in ids.items()
+            if value is not None
+        }
+        _create_known_transactions(app.transaction_service, numeric_ids)
+        app.budget_service.set_savings_target(
+            month="2026-01",
+            amount_paise=500_000,
+        )
+        app.budget_service.create_budget(
+            month="2026-01",
+            category_id=numeric_ids["Dining Out"],
+            amount_paise=40_000,
+        )
+        app.budget_service.set_savings_target(
+            month="2026-02",
+            amount_paise=150_000,
+        )
+        app.budget_service.create_budget(
+            month="2026-02",
+            category_id=numeric_ids["Dining Out"],
+            amount_paise=100_000,
+        )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            screen._month = "2026-01"
+            screen._update_month_label()
+            screen._refresh_dashboard()
+            await pilot.pause()
+
+            income_card = screen.query_one("#summary-income", SummaryCard)
+            spending_card = screen.query_one("#summary-spending", SummaryCard)
+            balance_card = screen.query_one("#summary-balance", SummaryCard)
+            breakdown = screen.query_one("#category-breakdown", Static)
+            breakdown_empty = screen.query_one(
+                "#category-breakdown-empty",
+                Static,
+            )
+            daily_chart = screen.query_one("#daily-spending-chart", Static)
+            savings = screen.query_one("#savings-progress", Static)
+            wants = screen.query_one("#wants-progress", Static)
+            recent = screen.query_one("#dashboard-recent-transactions", Static)
+
+            assert income_card.value == "₹12,500.50"
+            assert spending_card.value == "₹2,001.00"
+            assert balance_card.value == "₹10,499.50"
+            assert "Surplus" in balance_card.label
+            breakdown_text = str(breakdown.render())
+            assert "Daily Living / Groceries" in breakdown_text
+            assert "₹1,501.00" in breakdown_text
+            assert "75%" in breakdown_text
+            assert "Lifestyle / Dining Out" in breakdown_text
+            assert "₹500.00" in breakdown_text
+            assert "24%" in breakdown_text
+            assert breakdown_text.index("Groceries") < breakdown_text.index(
+                "Dining Out"
+            )
+            assert breakdown.has_class("hidden") is False
+            assert breakdown_empty.has_class("hidden") is True
+            daily_lines = str(daily_chart.render()).splitlines()
+            assert len(daily_lines) == 3
+            assert len(daily_lines[0]) == 31
+            assert daily_lines[0][1] == "█"
+            assert daily_lines[0][14] == "▂"
+            assert daily_lines[0].count("·") == 29
+            assert "Peak 01-02: ₹1,700.25" in daily_lines[2]
+            assert "Zero-spend days: 29" in daily_lines[2]
+            assert "Total: ₹2,001.00" in daily_lines[2]
+            savings_text = str(savings.render())
+            assert "Savings target: ₹5,000.00" in savings_text
+            assert "Saved: ₹10,499.50 (209%)" in savings_text
+            assert "₹5,499.50 beyond target" in savings_text
+            assert "Target reached" in savings_text
+            wants_text = str(wants.render())
+            assert "Wants budget: ₹400.00" in wants_text
+            assert "Wants spent: ₹500.00 (125%)" in wants_text
+            assert "₹100.00 over budget" in wants_text
+            assert "Exceeded" in wants_text
+            recent_lines = str(recent.render()).splitlines()
+            assert len(recent_lines) == 5
+            assert "2026-01-31" in recent_lines[0]
+            assert "+₹2,500.50" in recent_lines[0]
+            assert "Transfer" in str(recent.render())
+            assert "-₹1,200.25" in str(recent.render())
+            assert "2026-01-01" not in str(recent.render())
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert screen.month == "2026-02"
+            assert income_card.value == "₹1,000.00"
+            assert spending_card.value == "₹2,000.00"
+            assert balance_card.value == "-₹1,000.00"
+            assert "Deficit" in balance_card.label
+            assert balance_card.has_class("summary-card-negative")
+            breakdown_text = str(breakdown.render())
+            assert "Housing / Rent" in breakdown_text
+            assert "₹2,000.00" in breakdown_text
+            assert "100%" in breakdown_text
+            assert "Dining Out" not in breakdown_text
+            daily_lines = str(daily_chart.render()).splitlines()
+            assert len(daily_lines[0]) == 28
+            assert daily_lines[0][0] == "█"
+            assert daily_lines[0].count("·") == 27
+            assert "Peak 02-01: ₹2,000.00" in daily_lines[2]
+            assert "Zero-spend days: 27" in daily_lines[2]
+            assert "Total: ₹2,000.00" in daily_lines[2]
+            savings_text = str(savings.render())
+            assert "Savings target: ₹1,500.00" in savings_text
+            assert "Saved: ₹0.00 (0%)" in savings_text
+            assert "₹1,500.00 remaining" in savings_text
+            assert "net cash flow -₹1,000.00" in savings_text
+            assert "In progress" in savings_text
+            wants_text = str(wants.render())
+            assert "Wants budget: ₹1,000.00" in wants_text
+            assert "Wants spent: ₹0.00 (0%)" in wants_text
+            assert "₹1,000.00 remaining" in wants_text
+            assert "Under" in wants_text
+            recent_text = str(recent.render())
+            assert len(recent_text.splitlines()) == 2
+            assert "2026-02-03" in recent_text
+            assert "+₹1,000.00" in recent_text
+            assert "Housing / Rent" in recent_text
+            assert "-₹2,000.00" in recent_text
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert screen.month == "2026-01"
+            assert income_card.value == "₹12,500.50"
+            assert balance_card.has_class("summary-card-positive")
+            assert "Daily Living / Groceries" in str(breakdown.render())
+            assert "Peak 01-02: ₹1,700.25" in str(daily_chart.render())
+            assert "Target reached" in str(savings.render())
+            assert "Exceeded" in str(wants.render())
+            assert "2026-01-31" in str(recent.render())
 
     asyncio.run(run_app())
