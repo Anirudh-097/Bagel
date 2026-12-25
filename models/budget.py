@@ -47,10 +47,11 @@ def shift_month_key(month: str, offset: int) -> str:
 class Budget:
     id: int | None
     month: str
-    amount_paise: int
+    amount_paise: int | None
     category_id: int | None = None
     kind: str = "spending"
     include_descendants: bool = False
+    percentage_bps: int | None = None
 
     def __post_init__(self) -> None:
         if self.id is not None and (
@@ -58,12 +59,33 @@ class Budget:
         ):
             raise ValueError("Budget id must be a positive integer or None.")
         validate_month_key(self.month)
-        if (
+        has_amount = self.amount_paise is not None
+        has_percentage = self.percentage_bps is not None
+        if has_amount and has_percentage:
+            raise ValueError(
+                "Provide either a fixed amount or a percentage allocation, "
+                "not both."
+            )
+        if not has_amount and not has_percentage:
+            raise ValueError(
+                "Budget must have either a fixed amount or a percentage allocation."
+            )
+        if has_amount and (
             not isinstance(self.amount_paise, int)
             or isinstance(self.amount_paise, bool)
             or self.amount_paise <= 0
         ):
             raise ValueError("Budget amount must be a positive integer in paise.")
+        if has_percentage and (
+            not isinstance(self.percentage_bps, int)
+            or isinstance(self.percentage_bps, bool)
+            or self.percentage_bps <= 0
+            or self.percentage_bps > 10000
+        ):
+            raise ValueError(
+                "Budget percentage must be between 0 and 100 percent "
+                "expressed in integer basis points."
+            )
         if self.kind not in BUDGET_KINDS:
             raise ValueError(
                 f"Budget kind must be one of: {', '.join(sorted(BUDGET_KINDS))}."
@@ -85,6 +107,11 @@ class Budget:
                 raise ValueError("Savings targets cannot have a category.")
             if self.include_descendants:
                 raise ValueError("Savings targets cannot include descendants.")
+
+    @property
+    def is_percentage(self) -> bool:
+        """Return whether this budget is allocated as a share of income."""
+        return self.percentage_bps is not None
 
 
 @dataclass(frozen=True, slots=True)

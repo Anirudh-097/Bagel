@@ -21,6 +21,11 @@ from screens.budget_form import BudgetFormScreen
 from screens.budgets import BudgetsScreen
 from screens.confirm import ConfirmScreen
 from services.budget_service import BudgetNotFoundError, BudgetService
+from services.percentage import (
+    format_percentage_bps,
+    format_percentage_bps_input,
+    parse_percentage_to_bps,
+)
 from widgets.budget_progress import (
     format_progress_bar,
     progress_bar_label,
@@ -1010,5 +1015,279 @@ def test_budgets_screen_configures_savings_target_separately() -> None:
             assert screen.query_one("#budget-savings-clear", Button).has_class(
                 "hidden"
             )
+
+    asyncio.run(run_app())
+
+
+def test_percentage_helpers_parse_and_format_basis_points() -> None:
+    assert parse_percentage_to_bps("12.5") == 1250
+    assert parse_percentage_to_bps(" 10% ") == 1000
+    assert parse_percentage_to_bps(".5") == 50
+    assert parse_percentage_to_bps("100") == 10000
+    assert format_percentage_bps(1250) == "12.5%"
+    assert format_percentage_bps(1000) == "10%"
+    assert format_percentage_bps(3333) == "33.33%"
+    assert format_percentage_bps(0) == "0%"
+    assert format_percentage_bps_input(1250) == "12.5"
+
+    for invalid in ("", "  ", "0", "0.00", "-1", "100.01", "101", "1.234", "abc"):
+        with pytest.raises(ValueError):
+            parse_percentage_to_bps(invalid)
+
+
+def test_percentage_budget_uses_monthly_income_basis(
+    connection: sqlite3.Connection,
+) -> None:
+    cash_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Cash')"
+    ).lastrowid
+    bank_id = connection.execute(
+        "INSERT INTO accounts (name) VALUES ('Bank')"
+    ).lastrowid
+    assert cash_id is not None and bank_id is not None
+    category_ids = _seed_budget_categories(connection)
+    groceries_id = category_ids["Groceries"]
+    travel_id = category_ids["Travel"]
+    _insert_transaction(
+        connection,
+        account_id=int(cash_id),
+        transaction_type="income",
+        amount_paise=100000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(bank_id),
+        transaction_type="income",
+        amount_paise=50000,
+        occurred_on="2026-12-15",
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(cash_id),
+        transaction_type="expense",
+        amount_paise=20000,
+        occurred_on="2026-12-05",
+        category_id=groceries_id,
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(cash_id),
+        transaction_type="transfer",
+        amount_paise=99999,
+        occurred_on="2026-12-06",
+        transfer_account_id=int(bank_id),
+    )
+    _insert_transaction(
+        connection,
+        account_id=int(cash_id),
+        transaction_type="income",
+        amount_paise=999999,
+        occurred_on="2027-01-01",
+    )
+    connection.commit()
+    service = BudgetService(connection)
+
+    assert service.calculate_monthly_income("2026-12") == 150000
+    assert service.calculate_monthly_income("2026-11") == 0
+    groceries = service.create_budget(
+        month="2026-12",
+        category_id=groceries_id,
+        percentage_bps=1250,
+    )
+    travel = service.create_budget(
+        month="2026-12",
+        category_id=travel_id,
+        amount_paise=50000,
+    )
+    assert groceries.amount_paise is None
+    assert groceries.percentage_bps == 1250
+    assert groceries.is_percentage is True
+    assert service.resolve_budget_limit_paise(groceries) == 18750
+    assert service.resolve_budget_limit_paise(travel) == 50000
+    assert (
+        service.resolve_budget_limit_paise(
+            Budget(
+                id=None,
+                month="2026-12",
+                amount_paise=None,
+                category_id=groceries_id,
+                percentage_bps=3333,
+            ),
+            month_income_paise=333333,
+        )
+        == 333333 * 3333 // 10000
+    )
+
+    target = service.set_savings_target(
+        month="2026-12",
+        percentage_bps=5000,
+    )
+    assert target.kind == "savings"
+    assert target.amount_paise is None
+    assert target.percentage_bps == 5000
+    assert service.resolve_budget_limit_paise(target) == 75000
+
+    progress = {
+        item.budget.category_id: item
+        for item in service.list_budget_progress("2026-12")
+    }
+    groceries_progress = progress[groceries_id]
+    assert groceries_progress.limit_paise == 18750
+    assert groceries_progress.spent_paise == 20000
+    assert groceries_progress.remaining_paise == -1250
+    assert groceries_progress.status == "exceeded"
+    assert progress[travel_id].limit_paise == 50000
+
+
+def test_percentage_allocations_must_total_at_most_100_percent(
+    connection: sqlite3.Connection,
+) -> None:
+    category_ids = _seed_budget_categories(connection)
+    service = BudgetService(connection)
+    food = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Food"],
+        percentage_bps=6000,
+    )
+    travel = service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Travel"],
+        percentage_bps=4000,
+    )
+    assert food.id is not None and travel.id is not None
+
+    with pytest.raises(ValueError, match="cannot exceed 100%"):
+        service.create_budget(
+            month="2026-12",
+            category_id=category_ids["Groceries"],
+            percentage_bps=1,
+        )
+    with pytest.raises(ValueError, match="cannot exceed 100%"):
+        service.update_budget(
+            food.id,
+            month="2026-12",
+            category_id=category_ids["Food"],
+            percentage_bps=6001,
+        )
+    updated = service.update_budget(
+        food.id,
+        month="2026-12",
+        category_id=category_ids["Food"],
+        percentage_bps=5000,
+    )
+    assert updated.percentage_bps == 5000
+    with pytest.raises(ValueError, match="cannot exceed 100%"):
+        service.set_savings_target(month="2026-12", percentage_bps=1001)
+    service.set_savings_target(month="2026-12", percentage_bps=1000)
+    service.create_budget(
+        month="2026-12",
+        category_id=category_ids["Groceries"],
+        amount_paise=50000,
+    )
+    other_month = service.create_budget(
+        month="2027-01",
+        category_id=category_ids["Groceries"],
+        percentage_bps=10000,
+    )
+    assert other_month.percentage_bps == 10000
+
+    with pytest.raises(ValueError, match="not both"):
+        service.create_budget(
+            month="2027-03",
+            category_id=category_ids["Groceries"],
+            amount_paise=1000,
+            percentage_bps=1000,
+        )
+    with pytest.raises(ValueError, match="either a fixed amount"):
+        service.create_budget(
+            month="2027-02",
+            category_id=category_ids["Groceries"],
+        )
+    with pytest.raises(ValueError, match="basis points"):
+        service.create_budget(
+            month="2027-02",
+            category_id=category_ids["Groceries"],
+            percentage_bps=10001,
+        )
+    with pytest.raises(ValueError, match="basis points"):
+        service.set_savings_target(month="2027-02", percentage_bps=0)
+
+
+def test_budgets_screen_supports_percentage_budgets() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            month = date.today().strftime("%Y-%m")
+            service = app.budget_service
+            account = app.transaction_service.list_accounts()[0]
+            groceries = next(
+                category
+                for category in service.list_categories()
+                if category.name == "Groceries"
+            )
+            assert account.id is not None and groceries.id is not None
+            app.transaction_service.create_transaction(
+                account_id=account.id,
+                type="income",
+                amount_paise=100000,
+                occurred_on=f"{month}-01",
+                note="Salary",
+            )
+
+            await pilot.press("3")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, BudgetsScreen)
+            assert "₹1,000.00" in str(
+                screen.query_one("#budget-income-basis", Static).render()
+            )
+
+            await pilot.press("A")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            assert form.query_one("#budget-mode", Select).value == "fixed"
+            form.query_one("#budget-mode", Select).value = "percentage"
+            await pilot.pause()
+            assert form.query_one("#budget-amount", Input).disabled is True
+            assert form.query_one("#budget-percentage", Input).disabled is False
+            assert "income transactions" in str(
+                form.query_one("#budget-hint", Static).render()
+            )
+            form.query_one("#budget-percentage", Input).value = "12.5"
+            form.query_one("#budget-category", Select).value = str(groceries.id)
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            table = screen.query_one("#budgets-table", DataTable)
+            assert table.row_count == 1
+            row = table.get_row_at(0)
+            assert row[0] == "Groceries"
+            assert row[1] == "₹125.00 (12.5%)"
+            assert row[2] == "₹0.00"
+            assert row[3] == "₹125.00"
+            assert row[5] == "✓ Under"
+
+            table.focus()
+            table.move_cursor(row=0)
+            await pilot.pause()
+            await pilot.press("E")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, BudgetFormScreen)
+            assert form.query_one("#budget-mode", Select).value == "percentage"
+            assert form.query_one("#budget-percentage", Input).value == "12.5"
+            assert form.query_one("#budget-amount", Input).disabled is True
+            form.query_one("#budget-percentage", Input).value = "20"
+            await pilot.pause()
+            await pilot.click("#budget-save")
+            await pilot.pause(0.3)
+            await pilot.pause()
+            assert isinstance(app.screen, BudgetsScreen)
+            assert table.get_row_at(0)[1] == "₹200.00 (20%)"
 
     asyncio.run(run_app())

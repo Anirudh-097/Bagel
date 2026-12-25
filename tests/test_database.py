@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from database.db import get_connection, initialize_database
+from services.budget_service import BudgetService
 
 
 def insert_account(connection: sqlite3.Connection, name: str = "Cash") -> int:
@@ -381,3 +382,166 @@ def test_setting_key_must_not_be_empty(connection: sqlite3.Connection) -> None:
             "INSERT INTO settings (key, value) VALUES (?, ?)",
             ("   ", "value"),
         )
+
+
+def test_budget_allocation_requires_exactly_one_of_amount_or_percentage(
+    connection: sqlite3.Connection,
+) -> None:
+    category_id = insert_category(connection)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            """
+            INSERT INTO budgets (month, category_id)
+            VALUES (?, ?)
+            """,
+            ("2026-12", category_id),
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            """
+            INSERT INTO budgets (
+                month, category_id, amount_paise, percentage_bps
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            ("2026-12", category_id, 50000, 1000),
+        )
+    for invalid_percentage in (0, -100, 10001):
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO budgets (month, category_id, percentage_bps)
+                VALUES (?, ?, ?)
+                """,
+                ("2026-12", category_id, invalid_percentage),
+            )
+
+    connection.execute(
+        """
+        INSERT INTO budgets (month, category_id, percentage_bps)
+        VALUES (?, ?, ?)
+        """,
+        ("2026-12", category_id, 1000),
+    )
+    connection.commit()
+    row = connection.execute(
+        "SELECT amount_paise, percentage_bps FROM budgets"
+    ).fetchone()
+    assert row["amount_paise"] is None
+    assert row["percentage_bps"] == 1000
+
+
+def test_initialize_database_migrates_legacy_budgets_safely(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "legacy.db"
+    legacy = sqlite3.connect(database_path)
+    legacy.row_factory = sqlite3.Row
+    legacy.executescript(
+        """
+        CREATE TABLE categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            parent_id INTEGER REFERENCES categories (id) ON DELETE RESTRICT,
+            nature TEXT NOT NULL CHECK (nature IN ('must', 'need', 'want')),
+            is_archived INTEGER NOT NULL DEFAULT 0
+                CHECK (is_archived IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CHECK (parent_id IS NULL OR parent_id <> id)
+        );
+        CREATE TABLE budgets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            month TEXT NOT NULL CHECK (
+                month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'
+                AND substr(month, 6, 2) BETWEEN '01' AND '12'
+            ),
+            category_id INTEGER REFERENCES categories (id) ON DELETE RESTRICT,
+            amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+            kind TEXT NOT NULL DEFAULT 'spending'
+                CHECK (kind IN ('spending', 'savings')),
+            include_descendants INTEGER NOT NULL DEFAULT 0
+                CHECK (include_descendants IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CHECK (kind <> 'spending' OR category_id IS NOT NULL),
+            CHECK (
+                kind <> 'savings'
+                OR (category_id IS NULL AND include_descendants = 0)
+            )
+        );
+        CREATE UNIQUE INDEX uq_budgets_category_month
+            ON budgets (month, category_id)
+            WHERE category_id IS NOT NULL;
+        CREATE UNIQUE INDEX uq_budgets_savings_month
+            ON budgets (month)
+            WHERE kind = 'savings';
+        INSERT INTO categories (name, nature) VALUES ('Groceries', 'need');
+        INSERT INTO budgets (
+            month, category_id, amount_paise, include_descendants, created_at
+        )
+        VALUES ('2026-12', 1, 50000, 1, '2026-01-02 03:04:05');
+        INSERT INTO budgets (month, amount_paise, kind, created_at)
+        VALUES ('2026-12', 75000, 'savings', '2026-01-02 03:04:05');
+        """
+    )
+    legacy.commit()
+    legacy.close()
+
+    connection = get_connection(database_path)
+    try:
+        initialize_database(connection)
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(budgets)")
+        }
+        assert "percentage_bps" in columns
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        rows = connection.execute(
+            """
+            SELECT id, month, category_id, amount_paise, percentage_bps,
+                   kind, include_descendants, created_at
+            FROM budgets
+            ORDER BY id
+            """
+        ).fetchall()
+        assert [dict(row) for row in rows] == [
+            {
+                "id": 1,
+                "month": "2026-12",
+                "category_id": 1,
+                "amount_paise": 50000,
+                "percentage_bps": None,
+                "kind": "spending",
+                "include_descendants": 1,
+                "created_at": "2026-01-02 03:04:05",
+            },
+            {
+                "id": 2,
+                "month": "2026-12",
+                "category_id": None,
+                "amount_paise": 75000,
+                "percentage_bps": None,
+                "kind": "savings",
+                "include_descendants": 0,
+                "created_at": "2026-01-02 03:04:05",
+            },
+        ]
+        service = BudgetService(connection)
+        percentage_budget = service.create_budget(
+            month="2027-01",
+            category_id=1,
+            percentage_bps=1250,
+        )
+        assert percentage_budget.amount_paise is None
+        assert percentage_budget.percentage_bps == 1250
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO budgets (month, category_id, amount_paise)
+                VALUES ('2026-12', 1, 60000)
+                """
+            )
+        initialize_database(connection)
+        assert len(service.list_budgets()) == 3
+    finally:
+        connection.close()

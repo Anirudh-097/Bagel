@@ -414,7 +414,7 @@ progress.
 -   [x] Add savings target configuration without treating savings as an
     expense.\
     Commit: `feat(budgets): add savings target`
--   [ ] Add optional percentage-based allocation after fixed budgets
+-   [x] Add optional percentage-based allocation after fixed budgets
     work.\
     Commit: `feat(budgets): support percentage allocations`
 -   [ ] Add tests for exact-limit, under-budget and overspending cases.\

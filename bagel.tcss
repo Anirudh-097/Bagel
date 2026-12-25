@@ -171,6 +171,11 @@ BudgetFormScreen {
     height: 1fr;
 }
 
+#budget-income-basis {
+    height: 1;
+    margin-bottom: 1;
+}
+
 #savings-bar {
     height: 1;
     margin-bottom: 1;

@@ -11,6 +11,10 @@ from textual.widgets import Button, Input, Select, Static
 from models import BUDGET_KINDS, Budget
 from services.budget_service import BudgetService
 from services.money import format_paise_input, parse_rupees_to_paise
+from services.percentage import (
+    format_percentage_bps_input,
+    parse_percentage_to_bps,
+)
 
 KIND_LABELS: dict[str, str] = {
     "spending": "Spending budget",
@@ -61,6 +65,16 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
             if existing is not None and existing.amount_paise is not None
             else ""
         )
+        initial_percentage = (
+            format_percentage_bps_input(existing.percentage_bps)
+            if existing is not None and existing.percentage_bps is not None
+            else ""
+        )
+        initial_mode = (
+            "percentage"
+            if existing is not None and existing.is_percentage
+            else "fixed"
+        )
         valid_category_values = {
             str(category.id)
             for category in categories
@@ -95,6 +109,18 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
                     compact=True,
                 )
             with Horizontal(classes="form-row"):
+                yield Static("Mode", classes="field-label")
+                yield Select(
+                    [
+                        ("Fixed amount", "fixed"),
+                        ("% of monthly income", "percentage"),
+                    ],
+                    allow_blank=False,
+                    value=initial_mode,
+                    id="budget-mode",
+                    compact=True,
+                )
+            with Horizontal(classes="form-row"):
                 yield Static("Month", classes="field-label")
                 yield Input(
                     value=initial_month,
@@ -108,6 +134,14 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
                     value=initial_amount,
                     placeholder="0.00",
                     id="budget-amount",
+                    compact=True,
+                )
+            with Horizontal(classes="form-row"):
+                yield Static("Percent (%)", classes="field-label")
+                yield Input(
+                    value=initial_percentage,
+                    placeholder="0.00",
+                    id="budget-percentage",
                     compact=True,
                 )
             with Horizontal(classes="form-row"):
@@ -149,15 +183,20 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
 
     def on_mount(self) -> None:
         self._sync_kind_fields()
-        self.query_one("#budget-amount", Input).focus()
+        if self.query_one("#budget-mode", Select).value == "percentage":
+            self.query_one("#budget-percentage", Input).focus()
+        else:
+            self.query_one("#budget-amount", Input).focus()
 
     def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "budget-kind":
+        if event.select.id in ("budget-kind", "budget-mode"):
             self._sync_kind_fields()
 
     def _sync_kind_fields(self) -> None:
         kind = self.query_one("#budget-kind", Select).value
+        mode = self.query_one("#budget-mode", Select).value
         is_savings = kind == "savings"
+        is_percentage = mode == "percentage"
         category_select = self.query_one("#budget-category", Select)
         scope_select = self.query_one("#budget-scope", Select)
         category_select.disabled = is_savings
@@ -165,13 +204,23 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
         if is_savings:
             category_select.value = Select.NULL
             scope_select.value = "exact"
+        self.query_one("#budget-amount", Input).disabled = is_percentage
+        self.query_one("#budget-percentage", Input).disabled = not is_percentage
+
+        hint_parts: list[str] = []
+        if is_savings:
+            hint_parts.append(
+                "Savings targets are tracked separately and are not counted as "
+                "spending."
+            )
+        if is_percentage:
+            hint_parts.append(
+                "Percentage limits use total income transactions in the month "
+                "across all accounts (transfers excluded); percentages across "
+                "budgets and the savings target must total 100% or less."
+            )
         hint = self.query_one("#budget-hint", Static)
-        hint.update(
-            "Savings targets are tracked separately and are not counted as "
-            "spending."
-            if is_savings
-            else ""
-        )
+        hint.update(" ".join(hint_parts))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
@@ -194,16 +243,27 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
             kind = self.query_one("#budget-kind", Select).value
             if kind not in BUDGET_KINDS:
                 raise ValueError("Choose a budget kind.")
+            mode = self.query_one("#budget-mode", Select).value
+            if mode not in ("fixed", "percentage"):
+                raise ValueError("Choose a budget mode.")
             month = self.query_one("#budget-month", Input).value.strip()
-            amount_paise = parse_rupees_to_paise(
-                self.query_one("#budget-amount", Input).value
-            )
+            if mode == "percentage":
+                amount_paise = None
+                percentage_bps = parse_percentage_to_bps(
+                    self.query_one("#budget-percentage", Input).value
+                )
+            else:
+                percentage_bps = None
+                amount_paise = parse_rupees_to_paise(
+                    self.query_one("#budget-amount", Input).value
+                )
 
             if kind == "savings":
                 if self._budget is None:
                     saved = self._service.set_savings_target(
                         month=month,
                         amount_paise=amount_paise,
+                        percentage_bps=percentage_bps,
                     )
                 else:
                     if self._budget.id is None:
@@ -214,6 +274,7 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
                         self._budget.id,
                         month=month,
                         amount_paise=amount_paise,
+                        percentage_bps=percentage_bps,
                     )
             else:
                 category_id = self._selected_id("budget-category")
@@ -229,6 +290,7 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
                         category_id=category_id,
                         amount_paise=amount_paise,
                         include_descendants=include_descendants,
+                        percentage_bps=percentage_bps,
                     )
                 else:
                     if self._budget.id is None:
@@ -239,6 +301,7 @@ class BudgetFormScreen(ModalScreen[Budget | None]):
                         category_id=category_id,
                         amount_paise=amount_paise,
                         include_descendants=include_descendants,
+                        percentage_bps=percentage_bps,
                     )
         except (ValueError, LookupError, sqlite3.Error) as exc:
             error_display.update(str(exc))

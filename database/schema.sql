@@ -87,7 +87,11 @@ CREATE TABLE IF NOT EXISTS budgets (
         AND substr(month, 6, 2) BETWEEN '01' AND '12'
     ),
     category_id INTEGER REFERENCES categories (id) ON DELETE RESTRICT,
-    amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+    amount_paise INTEGER CHECK (amount_paise IS NULL OR amount_paise > 0),
+    percentage_bps INTEGER CHECK (
+        percentage_bps IS NULL
+        OR (percentage_bps BETWEEN 1 AND 10000)
+    ),
     kind TEXT NOT NULL DEFAULT 'spending'
         CHECK (kind IN ('spending', 'savings')),
     include_descendants INTEGER NOT NULL DEFAULT 0
@@ -97,6 +101,10 @@ CREATE TABLE IF NOT EXISTS budgets (
     CHECK (
         kind <> 'savings'
         OR (category_id IS NULL AND include_descendants = 0)
+    ),
+    CHECK (
+        (amount_paise IS NOT NULL AND percentage_bps IS NULL)
+        OR (amount_paise IS NULL AND percentage_bps IS NOT NULL)
     )
 );
 

@@ -13,7 +13,14 @@ def _row_to_budget(row: sqlite3.Row) -> Budget:
         category_id=row["category_id"],
         kind=row["kind"],
         include_descendants=bool(row["include_descendants"]),
+        percentage_bps=row["percentage_bps"],
     )
+
+
+_BUDGET_COLUMNS = (
+    "id, month, amount_paise, percentage_bps, category_id, kind, "
+    "include_descendants"
+)
 
 
 def fetch_budget(
@@ -22,8 +29,8 @@ def fetch_budget(
 ) -> Budget | None:
     """Return a single budget by identifier, or None when missing."""
     row = connection.execute(
-        """
-        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        f"""
+        SELECT {_BUDGET_COLUMNS}
         FROM budgets
         WHERE id = ?
         """,
@@ -52,7 +59,7 @@ def fetch_budgets(
     where_clause = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = connection.execute(
         f"""
-        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        SELECT {_BUDGET_COLUMNS}
         FROM budgets{where_clause}
         ORDER BY month DESC, kind, category_id, id
         """,
@@ -68,8 +75,8 @@ def find_budget_for_category_month(
 ) -> Budget | None:
     """Return the budget for a category in a month, or None when missing."""
     row = connection.execute(
-        """
-        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        f"""
+        SELECT {_BUDGET_COLUMNS}
         FROM budgets
         WHERE month = ?
           AND category_id = ?
@@ -87,8 +94,8 @@ def find_savings_budget_for_month(
 ) -> Budget | None:
     """Return the savings target for a month, or None when missing."""
     row = connection.execute(
-        """
-        SELECT id, month, amount_paise, category_id, kind, include_descendants
+        f"""
+        SELECT {_BUDGET_COLUMNS}
         FROM budgets
         WHERE month = ?
           AND kind = 'savings'
@@ -111,15 +118,17 @@ def insert_budget(
             month,
             category_id,
             amount_paise,
+            percentage_bps,
             kind,
             include_descendants
         )
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             budget.month,
             budget.category_id,
             budget.amount_paise,
+            budget.percentage_bps,
             budget.kind,
             int(budget.include_descendants),
         ),
@@ -142,6 +151,7 @@ def update_budget(
         SET month = ?,
             category_id = ?,
             amount_paise = ?,
+            percentage_bps = ?,
             kind = ?,
             include_descendants = ?
         WHERE id = ?
@@ -150,6 +160,7 @@ def update_budget(
             budget.month,
             budget.category_id,
             budget.amount_paise,
+            budget.percentage_bps,
             budget.kind,
             int(budget.include_descendants),
             budget.id,
@@ -212,4 +223,48 @@ def sum_expenses_in_period(
             """,
             (date_from, date_to, category_id),
         ).fetchone()
+    return int(row["total"])
+
+
+def sum_income_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+) -> int:
+    """Sum income transactions across all accounts within [date_from, date_to)."""
+    row = connection.execute(
+        """
+        SELECT COALESCE(SUM(amount_paise), 0) AS total
+        FROM transactions
+        WHERE type = 'income'
+          AND occurred_on >= ?
+          AND occurred_on < ?
+        """,
+        (date_from, date_to),
+    ).fetchone()
+    return int(row["total"])
+
+
+def sum_percentage_allocations_for_month(
+    connection: sqlite3.Connection,
+    month: str,
+    *,
+    exclude_budget_id: int | None = None,
+) -> int:
+    """Sum percentage allocations in basis points for a month."""
+    parameters: list[object] = [month]
+    exclude_clause = ""
+    if exclude_budget_id is not None:
+        exclude_clause = " AND id <> ?"
+        parameters.append(exclude_budget_id)
+    row = connection.execute(
+        f"""
+        SELECT COALESCE(SUM(percentage_bps), 0) AS total
+        FROM budgets
+        WHERE month = ?
+          AND percentage_bps IS NOT NULL{exclude_clause}
+        """,
+        parameters,
+    ).fetchone()
     return int(row["total"])

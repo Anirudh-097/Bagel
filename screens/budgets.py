@@ -15,6 +15,7 @@ from screens.budget_form import BudgetFormScreen
 from screens.confirm import ConfirmScreen
 from services.budget_service import BudgetNotFoundError, BudgetService
 from services.money import format_paise
+from services.percentage import format_percentage_bps
 from widgets.budget_progress import progress_bar_label, status_label
 
 
@@ -59,6 +60,11 @@ class BudgetsScreen(BaseScreen):
                     variant="error",
                     compact=True,
                 )
+            yield Static(
+                "",
+                id="budget-income-basis",
+                classes="panel-hint",
+            )
             with Horizontal(id="savings-bar"):
                 yield Static(
                     "",
@@ -116,6 +122,7 @@ class BudgetsScreen(BaseScreen):
         try:
             progress_items = service.list_budget_progress(self._month)
             savings_target = service.get_savings_target(self._month)
+            month_income = service.calculate_monthly_income(self._month)
             category_names = {
                 category.id: category.name
                 for category in service.list_categories()
@@ -127,11 +134,27 @@ class BudgetsScreen(BaseScreen):
 
         self._progress = progress_items
         self._savings_target = savings_target
+        self.query_one("#budget-income-basis", Static).update(
+            f"Income basis for {self._month}: {format_paise(month_income)} "
+            "(income transactions only; transfers excluded)."
+        )
         savings_summary = self.query_one("#savings-summary", Static)
         savings_clear = self.query_one("#budget-savings-clear", Button)
-        if savings_target is not None and savings_target.amount_paise is not None:
+        if savings_target is not None:
+            if savings_target.amount_paise is not None:
+                target_label = format_paise(savings_target.amount_paise)
+            else:
+                resolved = service.resolve_budget_limit_paise(
+                    savings_target,
+                    month_income_paise=month_income,
+                )
+                target_label = (
+                    f"{format_paise(resolved)} "
+                    f"({format_percentage_bps(savings_target.percentage_bps or 0)} "
+                    "of income)"
+                )
             savings_summary.update(
-                f"Savings target: {format_paise(savings_target.amount_paise)} — "
+                f"Savings target: {target_label} — "
                 "tracked separately and not counted as spending."
             )
             savings_clear.set_class(False, "hidden")
@@ -151,11 +174,17 @@ class BudgetsScreen(BaseScreen):
             )
             if budget.include_descendants:
                 category_name = f"{category_name} (+ subcategories)"
+            limit_label = format_paise(item.limit_paise)
+            if budget.percentage_bps is not None:
+                limit_label = (
+                    f"{limit_label} "
+                    f"({format_percentage_bps(budget.percentage_bps)})"
+                )
             remaining = item.remaining_paise
             remaining_label = format_paise(remaining)
             table.add_row(
                 category_name,
-                format_paise(item.limit_paise),
+                limit_label,
                 format_paise(item.spent_paise),
                 remaining_label,
                 progress_bar_label(item),
