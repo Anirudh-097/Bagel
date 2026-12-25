@@ -79,3 +79,26 @@ def sum_expenses_by_day_in_period(
         str(row["occurred_on"]): int(row["spent_paise"])
         for row in rows
     }
+
+
+def sum_expenses_by_effective_nature_in_period(
+    connection: sqlite3.Connection,
+    *,
+    date_from: str,
+    date_to: str,
+    nature: str,
+) -> int:
+    """Sum expenses in a period using override or category default nature."""
+    row = connection.execute(
+        """
+        SELECT COALESCE(SUM(t.amount_paise), 0) AS total
+        FROM transactions AS t
+        JOIN categories AS c ON c.id = t.category_id
+        WHERE t.type = 'expense'
+          AND t.occurred_on >= ?
+          AND t.occurred_on < ?
+          AND COALESCE(t.nature_override, c.nature) = ?
+        """,
+        (date_from, date_to, nature),
+    ).fetchone()
+    return int(row["total"])

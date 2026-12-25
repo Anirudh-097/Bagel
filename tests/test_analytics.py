@@ -8,9 +8,19 @@ import pytest
 from textual.widgets import Static
 
 from main import BagelApp
-from models import DailySpending, MonthlySummary, shift_month_key
+from models import (
+    DailySpending,
+    MonthlySummary,
+    SavingsProgress,
+    WantsProgress,
+    shift_month_key,
+)
 from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
+from widgets.progress_indicators import (
+    format_savings_progress,
+    format_wants_progress,
+)
 from widgets.spending_chart import (
     format_category_breakdown,
     format_daily_spending_chart,
@@ -762,5 +772,309 @@ def test_dashboard_daily_spending_chart_updates_with_month() -> None:
             lines = str(chart.render()).splitlines()
             assert lines[0].startswith("▄·█")
             assert "Total: ₹300.00" in lines[2]
+
+    asyncio.run(run_app())
+
+
+def test_savings_progress_uses_net_cash_flow_and_ignores_savings_as_expense(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=150000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=60000,
+        occurred_on="2026-12-02",
+        category_id=ids["Groceries"],
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="transfer",
+        amount_paise=50000,
+        occurred_on="2026-12-03",
+        transfer_account_id=ids["Bank"],
+    )
+    connection.commit()
+    from services.budget_service import BudgetService
+
+    budget_service = BudgetService(connection)
+    service = AnalyticsService(connection)
+
+    no_target = service.calculate_savings_progress("2026-12")
+    assert no_target == SavingsProgress(
+        month="2026-12",
+        target_paise=None,
+        saved_paise=90000,
+        net_balance_paise=90000,
+    )
+    assert no_target.status == "no_target"
+    assert no_target.remaining_paise is None
+    assert no_target.percent == 0
+    assert "No savings target set for 2026-12" in format_savings_progress(no_target)
+
+    budget_service.set_savings_target(month="2026-12", amount_paise=100000)
+    summary = service.calculate_monthly_summary("2026-12")
+    assert summary.expense_paise == 60000
+    progress = service.calculate_savings_progress("2026-12")
+    assert progress.target_paise == 100000
+    assert progress.saved_paise == 90000
+    assert progress.remaining_paise == 10000
+    assert progress.percent == 90
+    assert progress.status == "under"
+    rendered = format_savings_progress(progress)
+    assert "Savings target: ₹1,000.00" in rendered
+    assert "Saved: ₹900.00 (90%)" in rendered
+    assert "₹100.00 remaining" in rendered
+    assert "█████████░ 90%" in rendered
+    assert "In progress" in rendered
+
+    budget_service.update_savings_target(
+        budget_service.get_savings_target("2026-12").id or 0,
+        month="2026-12",
+        percentage_bps=5000,
+    )
+    percent_target = service.calculate_savings_progress("2026-12")
+    assert percent_target.target_paise == 75000
+    assert percent_target.saved_paise == 90000
+    assert percent_target.remaining_paise == -15000
+    assert percent_target.percent == 120
+    assert percent_target.status == "reached"
+    rendered = format_savings_progress(percent_target)
+    assert "₹150.00 beyond target" in rendered
+    assert "Target reached" in rendered
+
+
+def test_savings_progress_reports_zero_saved_for_negative_cash_flow(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="income",
+        amount_paise=20000,
+        occurred_on="2026-12-01",
+    )
+    _insert_transaction(
+        connection,
+        account_id=ids["Cash"],
+        transaction_type="expense",
+        amount_paise=50000,
+        occurred_on="2026-12-02",
+        category_id=ids["Dining Out"],
+    )
+    connection.commit()
+    from services.budget_service import BudgetService
+
+    BudgetService(connection).set_savings_target(
+        month="2026-12",
+        amount_paise=10000,
+    )
+    progress = AnalyticsService(connection).calculate_savings_progress("2026-12")
+    assert progress.saved_paise == 0
+    assert progress.net_balance_paise == -30000
+    assert progress.status == "under"
+    assert progress.percent == 0
+    rendered = format_savings_progress(progress)
+    assert "Saved: ₹0.00 (0%)" in rendered
+    assert "net cash flow -₹300.00" in rendered
+
+
+def test_wants_progress_uses_effective_nature_and_avoids_overlapping_budgets(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = _seed_accounts_and_categories(connection)
+    lifestyle_id = connection.execute(
+        "INSERT INTO categories (name, nature) VALUES ('Lifestyle', 'want')"
+    ).lastrowid
+    assert lifestyle_id is not None
+    connection.execute(
+        "UPDATE categories SET parent_id = ? WHERE id = ?",
+        (int(lifestyle_id), ids["Dining Out"]),
+    )
+    connection.commit()
+    for category_id, amount, nature_override in (
+        (ids["Dining Out"], 30000, None),
+        (ids["Dining Out"], 10000, "need"),
+        (ids["Groceries"], 20000, "want"),
+        (ids["Rent"], 40000, None),
+    ):
+        _insert_transaction(
+            connection,
+            account_id=ids["Cash"],
+            transaction_type="expense",
+            amount_paise=amount,
+            occurred_on="2026-12-02",
+            category_id=category_id,
+            nature_override=nature_override,
+        )
+    connection.commit()
+    service = AnalyticsService(connection)
+    from services.budget_service import BudgetService
+
+    budget_service = BudgetService(connection)
+    no_budgets = service.calculate_wants_progress("2026-12")
+    assert no_budgets == WantsProgress(
+        month="2026-12",
+        target_paise=None,
+        spent_paise=50000,
+    )
+    assert no_budgets.status == "no_target"
+    assert no_budgets.remaining_paise is None
+    assert "No wants budgets set for 2026-12" in format_wants_progress(
+        no_budgets
+    )
+
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=int(lifestyle_id),
+        amount_paise=100000,
+        include_descendants=True,
+    )
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=ids["Dining Out"],
+        amount_paise=40000,
+    )
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=ids["Groceries"],
+        amount_paise=90000,
+    )
+    progress = service.calculate_wants_progress("2026-12")
+    assert progress.target_paise == 100000
+    assert progress.spent_paise == 50000
+    assert progress.remaining_paise == 50000
+    assert progress.percent == 50
+    assert progress.status == "under"
+    rendered = format_wants_progress(progress)
+    assert "Wants budget: ₹1,000.00" in rendered
+    assert "Wants spent: ₹500.00 (50%)" in rendered
+    assert "₹500.00 remaining" in rendered
+    assert "Under" in rendered
+
+    budget_service.delete_budget(
+        next(
+            budget.id
+            for budget in budget_service.list_budgets(month="2026-12")
+            if budget.category_id == ids["Dining Out"]
+        )
+        or 0
+    )
+    budget_service.delete_budget(
+        next(
+            budget.id
+            for budget in budget_service.list_budgets(month="2026-12")
+            if budget.category_id == int(lifestyle_id)
+        )
+        or 0
+    )
+    # Recreate root without descendant roll-up and a separate child budget.
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=int(lifestyle_id),
+        amount_paise=30000,
+        include_descendants=False,
+    )
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=ids["Dining Out"],
+        amount_paise=25000,
+    )
+    layered = service.calculate_wants_progress("2026-12")
+    assert layered.target_paise == 55000
+    assert layered.status == "warning"
+    assert layered.percent == 90
+    assert "Near limit" in format_wants_progress(layered)
+
+    for budget in budget_service.list_budgets(month="2026-12"):
+        if budget.category_id in (int(lifestyle_id), ids["Dining Out"]):
+            assert budget.id is not None
+            budget_service.delete_budget(budget.id)
+    budget_service.create_budget(
+        month="2026-12",
+        category_id=ids["Dining Out"],
+        amount_paise=40000,
+    )
+    exceeded = service.calculate_wants_progress("2026-12")
+    assert exceeded.target_paise == 40000
+    assert exceeded.remaining_paise == -10000
+    assert exceeded.status == "exceeded"
+    rendered = format_wants_progress(exceeded)
+    assert "₹100.00 over budget" in rendered
+    assert "Exceeded" in rendered
+    assert exceeded.percent == 125
+
+
+def test_dashboard_savings_and_wants_progress_update_with_month() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        month = date.today().strftime("%Y-%m")
+        account = app.transaction_service.list_accounts()[0]
+        assert account.id is not None
+        categories = {
+            category.name: category
+            for category in app.transaction_service.list_categories()
+        }
+        dining = categories["Dining Out"]
+        assert dining.id is not None
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="income",
+            amount_paise=150000,
+            occurred_on=f"{month}-01",
+        )
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="expense",
+            amount_paise=60000,
+            occurred_on=f"{month}-02",
+            category_id=dining.id,
+        )
+        app.budget_service.set_savings_target(
+            month=month,
+            amount_paise=100000,
+        )
+        app.budget_service.create_budget(
+            month=month,
+            category_id=dining.id,
+            amount_paise=50000,
+        )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            savings = screen.query_one("#savings-progress", Static)
+            wants = screen.query_one("#wants-progress", Static)
+            savings_text = str(savings.render())
+            wants_text = str(wants.render())
+            assert "Savings target: ₹1,000.00" in savings_text
+            assert "Saved: ₹900.00 (90%)" in savings_text
+            assert "₹100.00 remaining" in savings_text
+            assert "In progress" in savings_text
+            assert "Wants budget: ₹500.00" in wants_text
+            assert "Wants spent: ₹600.00 (120%)" in wants_text
+            assert "₹100.00 over budget" in wants_text
+            assert "Exceeded" in wants_text
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert "No savings target set" in str(savings.render())
+            assert "No wants budgets set" in str(wants.render())
+
+            await pilot.press("p")
+            await pilot.pause()
+            assert "Saved: ₹900.00 (90%)" in str(savings.render())
+            assert "Exceeded" in str(wants.render())
 
     asyncio.run(run_app())

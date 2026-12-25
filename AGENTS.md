@@ -444,7 +444,7 @@ visualisations.
     Commit: `feat(ui): add category spending breakdown`
 -   [x] Add daily spending trajectory visualisation.\
     Commit: `feat(ui): add daily spending chart`
--   [ ] Add savings and wants progress indicators.\
+-   [x] Add savings and wants progress indicators.\
     Commit: `feat(ui): add savings and wants progress`
 -   [ ] Test analytics against known transaction fixtures.\
     Commit: `test(analytics): cover monthly and daily reports`

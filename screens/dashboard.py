@@ -13,6 +13,10 @@ from models import shift_month_key
 from screens.base import BaseScreen
 from services.analytics_service import AnalyticsService
 from services.money import format_paise
+from widgets.progress_indicators import (
+    format_savings_progress,
+    format_wants_progress,
+)
 from widgets.spending_chart import (
     format_category_breakdown,
     format_daily_spending_chart,
@@ -65,6 +69,12 @@ class DashboardScreen(BaseScreen):
                     classes="section-title",
                 )
                 yield Static("", id="daily-spending-chart", classes="chart-block")
+                yield Static(
+                    "Savings and wants progress",
+                    classes="section-title",
+                )
+                yield Static("", id="savings-progress", classes="progress-block")
+                yield Static("", id="wants-progress", classes="progress-block")
 
     def on_mount(self) -> None:
         self._update_month_label()
@@ -93,6 +103,8 @@ class DashboardScreen(BaseScreen):
             summary = self._service.calculate_monthly_summary(self._month)
             breakdown = self._service.aggregate_spending_by_category(self._month)
             daily_series = self._service.build_daily_spending_series(self._month)
+            savings_progress = self._service.calculate_savings_progress(self._month)
+            wants_progress = self._service.calculate_wants_progress(self._month)
         except (ValueError, sqlite3.Error) as exc:
             self.notify(str(exc), severity="error")
             return False
@@ -138,6 +150,12 @@ class DashboardScreen(BaseScreen):
             breakdown_empty.set_class(False, "hidden")
         self.query_one("#daily-spending-chart", Static).update(
             format_daily_spending_chart(daily_series)
+        )
+        self.query_one("#savings-progress", Static).update(
+            format_savings_progress(savings_progress)
+        )
+        self.query_one("#wants-progress", Static).update(
+            format_wants_progress(wants_progress)
         )
         return True
 
