@@ -13,7 +13,9 @@ from screens.dashboard import DashboardScreen
 from services.analytics_service import AnalyticsService
 from widgets.spending_chart import (
     format_category_breakdown,
+    format_daily_spending_chart,
     format_share_bar,
+    format_spending_sparkline,
 )
 from widgets.summary_card import SummaryCard
 
@@ -673,5 +675,92 @@ def test_dashboard_category_breakdown_updates_with_month() -> None:
             await pilot.pause()
             assert "₹600.00" in str(breakdown.render())
             assert breakdown.has_class("hidden") is False
+
+    asyncio.run(run_app())
+
+
+def test_daily_spending_chart_marks_zero_days_and_scales_peak() -> None:
+    series = [
+        DailySpending(date="2026-12-01", spent_paise=10000),
+        DailySpending(date="2026-12-02", spent_paise=0),
+        DailySpending(date="2026-12-03", spent_paise=20000),
+    ]
+    assert format_spending_sparkline(series) == "▄·█"
+    rendered = format_daily_spending_chart(series)
+    lines = rendered.splitlines()
+    assert lines[0] == "▄·█"
+    assert lines[1].startswith("1")
+    assert "3" in lines[1]
+    assert "Peak 12-03: ₹200.00" in lines[2]
+    assert "Zero-spend days: 1" in lines[2]
+    assert "Total: ₹300.00" in lines[2]
+
+    empty_series = [
+        DailySpending(date=f"2026-12-{day:02d}", spent_paise=0)
+        for day in range(1, 32)
+    ]
+    assert format_spending_sparkline(empty_series) == "·" * 31
+    empty_rendered = format_daily_spending_chart(empty_series)
+    assert empty_rendered.splitlines()[0] == "·" * 31
+    assert "No spending recorded in this month." in empty_rendered
+    assert format_daily_spending_chart([]) == ""
+    assert format_spending_sparkline([]) == ""
+
+
+def test_dashboard_daily_spending_chart_updates_with_month() -> None:
+    async def run_app() -> None:
+        app = BagelApp(":memory:")
+        month = date.today().strftime("%Y-%m")
+        next_month = shift_month_key(month, 1)
+        account = app.transaction_service.list_accounts()[0]
+        assert account.id is not None
+        groceries = next(
+            category
+            for category in app.transaction_service.list_categories()
+            if category.name == "Groceries"
+        )
+        assert groceries.id is not None
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="expense",
+            amount_paise=10000,
+            occurred_on=f"{month}-01",
+            category_id=groceries.id,
+        )
+        app.transaction_service.create_transaction(
+            account_id=account.id,
+            type="expense",
+            amount_paise=20000,
+            occurred_on=f"{month}-03",
+            category_id=groceries.id,
+        )
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DashboardScreen)
+            chart = screen.query_one("#daily-spending-chart", Static)
+            lines = str(chart.render()).splitlines()
+            assert len(lines) == 3
+            assert lines[0].startswith("▄·█")
+            day_count = len(lines[0])
+            assert day_count >= 28
+            assert lines[0].count("·") == day_count - 2
+            assert f"Peak {month[5:]}-03: ₹200.00" in lines[2]
+            assert "Zero-spend days:" in lines[2]
+            assert "Total: ₹300.00" in lines[2]
+
+            await pilot.press("n")
+            await pilot.pause()
+            assert screen.month == next_month
+            lines = str(chart.render()).splitlines()
+            assert set(lines[0]) == {"·"}
+            assert "No spending recorded in this month." in lines[2]
+
+            await pilot.press("p")
+            await pilot.pause()
+            lines = str(chart.render()).splitlines()
+            assert lines[0].startswith("▄·█")
+            assert "Total: ₹300.00" in lines[2]
 
     asyncio.run(run_app())

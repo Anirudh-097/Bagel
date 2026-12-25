@@ -13,7 +13,10 @@ from models import shift_month_key
 from screens.base import BaseScreen
 from services.analytics_service import AnalyticsService
 from services.money import format_paise
-from widgets.spending_chart import format_category_breakdown
+from widgets.spending_chart import (
+    format_category_breakdown,
+    format_daily_spending_chart,
+)
 from widgets.summary_card import SummaryCard
 
 
@@ -58,10 +61,10 @@ class DashboardScreen(BaseScreen):
                 )
                 yield Static("", id="category-breakdown", classes="chart-block")
                 yield Static(
-                    "Daily spending chart will appear here.",
-                    id="dashboard-placeholder",
-                    classes="panel-hint",
+                    "Daily spending trajectory",
+                    classes="section-title",
                 )
+                yield Static("", id="daily-spending-chart", classes="chart-block")
 
     def on_mount(self) -> None:
         self._update_month_label()
@@ -89,6 +92,7 @@ class DashboardScreen(BaseScreen):
         try:
             summary = self._service.calculate_monthly_summary(self._month)
             breakdown = self._service.aggregate_spending_by_category(self._month)
+            daily_series = self._service.build_daily_spending_series(self._month)
         except (ValueError, sqlite3.Error) as exc:
             self.notify(str(exc), severity="error")
             return False
@@ -132,6 +136,9 @@ class DashboardScreen(BaseScreen):
             breakdown_display.update("")
             breakdown_display.set_class(True, "hidden")
             breakdown_empty.set_class(False, "hidden")
+        self.query_one("#daily-spending-chart", Static).update(
+            format_daily_spending_chart(daily_series)
+        )
         return True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
